@@ -1,0 +1,3865 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mudik Pantura: Manajemen Jalur & Bagasi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #132A23;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 960px;
+            max-height: 760px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+            background: #F6F2E6;
+        }
+        @media (min-width: 768px) {
+            #game-wrapper {
+                width: 94vw;
+                height: 92vh;
+                border-radius: 20px;
+                border: 3px solid #2A5B4C;
+            }
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: manipulation;
+        }
+        #toast {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-80px);
+            background: #1E463A;
+            color: #F6F2E6;
+            padding: 10px 20px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            border: 2px solid #E5B45B;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 50;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-wrapper">
+        <canvas id="gameCanvas"></canvas>
+        <div id="toast">Notifikasi</div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * MUDIK PANTURA: MANAJEMEN JALUR & BAGASI
+ * Architecture: Hybrid Asset-Ready Sprite Engine + Smart Procedural Fallback
+ * Audio: Procedural Web Audio API Music & Dynamic Road SFX
+ * ============================================================================
+ */
+
+(function() {
+    'use strict';
+
+    // ------------------------------------------------------------------------
+    // 1. DESIGN TOKENS & PALETTE
+    // ------------------------------------------------------------------------
+    const PALETTE = {
+        cream: '#F6F2E6',
+        creamDark: '#E6DEC8',
+        creamCard: '#FFFDF7',
+        forest: '#1E463A',
+        forestLight: '#2D6353',
+        forestDark: '#132B24',
+        gold: '#E5B45B',
+        goldLight: '#F7D88B',
+        goldDark: '#B88428',
+        sunset: '#D97848',
+        sunsetDark: '#A84E24',
+        carBody: '#CFDAD3',
+        carHighlight: '#EDF3EF',
+        carShadow: '#9EB0A6',
+        carTrim: '#3B7A68',
+        asphalt: '#373F47',
+        asphaltLight: '#4B5560',
+        danger: '#D64545',
+        success: '#2E8B57',
+        info: '#3B7A9E',
+        ink: '#172621',
+        inkMuted: '#586963'
+    };
+
+    // ------------------------------------------------------------------------
+    // 2. HYBRID ASSET LOADER (31 PNG SPRITES IN assets/ + VECTOR FALLBACK)
+    // ------------------------------------------------------------------------
+    const ASSET_MANIFEST = {
+        // Title & Vehicles (4)
+        logo_title: 'assets/logo_title.png',
+        car_side_cruising: 'assets/car_side_cruising.png',
+        car_rear_open: 'assets/car_rear_open.png',
+        car_topdown: 'assets/car_topdown.png',
+
+        // Luggage Items (6)
+        item_koper: 'assets/item_koper.png',
+        item_oleh_oleh: 'assets/item_oleh_oleh.png',
+        item_cooler_box: 'assets/item_cooler_box.png',
+        item_jeriken: 'assets/item_jeriken.png',
+        item_toolkit: 'assets/item_toolkit.png',
+        item_kopi: 'assets/item_kopi.png',
+
+        // Hazards & Weather (6)
+        hazard_cone: 'assets/hazard_cone.png',
+        hazard_pothole: 'assets/hazard_pothole.png',
+        hazard_truck: 'assets/hazard_truck.png',
+        weather_sun: 'assets/weather_sun.png',
+        weather_rain: 'assets/weather_rain.png',
+        weather_night: 'assets/weather_night.png',
+
+        // Parallax Backgrounds - 3 Layers x 3 Routes (9)
+        bg_tol_far: 'assets/bg_tol_far.png',
+        bg_tol_mid: 'assets/bg_tol_mid.png',
+        bg_tol_road: 'assets/bg_tol_road.png',
+        bg_pantura_far: 'assets/bg_pantura_far.png',
+        bg_pantura_mid: 'assets/bg_pantura_mid.png',
+        bg_pantura_road: 'assets/bg_pantura_road.png',
+        bg_alt_far: 'assets/bg_alt_far.png',
+        bg_alt_mid: 'assets/bg_alt_mid.png',
+        bg_alt_road: 'assets/bg_alt_road.png',
+
+        // Event Cards (6)
+        event_pasar_tumpah: 'assets/event_pasar_tumpah.png',
+        event_spbu_queue: 'assets/event_spbu_queue.png',
+        event_toll_gate: 'assets/event_toll_gate.png',
+        event_heavy_rain: 'assets/event_heavy_rain.png',
+        event_flat_tire: 'assets/event_flat_tire.png',
+        event_mosque_rest: 'assets/event_mosque_rest.png',
+
+        // Closing Dioramas & Rank Shields (7 -> Total 38 sprites supported, 31+ core)
+        diorama_victory: 'assets/diorama_victory.png',
+        diorama_fail_traffic: 'assets/diorama_fail_traffic.png',
+        diorama_fail_fuel: 'assets/diorama_fail_fuel.png',
+        diorama_fail_fatigue: 'assets/diorama_fail_fatigue.png',
+        badge_rank_s: 'assets/badge_rank_s.png',
+        badge_rank_a: 'assets/badge_rank_a.png',
+        badge_rank_b: 'assets/badge_rank_b.png'
+    };
+
+    class AssetManager {
+        constructor(manifest) {
+            this.manifest = manifest;
+            this.images = {};
+            this.status = {}; // 'loading' | 'loaded' | 'missing'
+            this.keys = Object.keys(manifest);
+            this.total = this.keys.length;
+            this.settledCount = 0;
+            this.loadedCount = 0;
+            this.ready = false;
+        }
+
+        preload(onComplete) {
+            if (this.total === 0) {
+                this.ready = true;
+                if (onComplete) onComplete();
+                return;
+            }
+
+            // Failsafe timeout (1.5s) so game never hangs on slow/sandboxed local paths
+            const safetyTimer = setTimeout(() => {
+                if (!this.ready) {
+                    this.ready = true;
+                    if (onComplete) onComplete();
+                }
+            }, 1500);
+
+            for (const key of this.keys) {
+                this.status[key] = 'loading';
+                const img = new Image();
+                img.onload = () => {
+                    if (img.naturalWidth > 0) {
+                        this.images[key] = img;
+                        this.status[key] = 'loaded';
+                        this.loadedCount++;
+                    } else {
+                        this.status[key] = 'missing';
+                    }
+                    this.checkSettled(safetyTimer, onComplete);
+                };
+                img.onerror = () => {
+                    this.status[key] = 'missing';
+                    this.checkSettled(safetyTimer, onComplete);
+                };
+                img.src = this.manifest[key];
+            }
+        }
+
+        checkSettled(safetyTimer, onComplete) {
+            this.settledCount++;
+            if (this.settledCount >= this.total && !this.ready) {
+                clearTimeout(safetyTimer);
+                this.ready = true;
+                if (onComplete) onComplete();
+            }
+        }
+
+        has(key) {
+            return this.status[key] === 'loaded' && this.images[key];
+        }
+
+        get(key) {
+            return this.has(key) ? this.images[key] : null;
+        }
+    }
+
+    const assets = new AssetManager(ASSET_MANIFEST);
+
+    /**
+     * Renders a loaded PNG sprite cleanly (with aspect-ratio preservation, cover crop,
+     * or seamless horizontal parallax tiling) or falls back to procedural vector art.
+     */
+    function drawSpriteOrFallback(key, x, y, w, h, fallbackFn, opts = {}) {
+        const img = assets.get(key);
+        if (!img) {
+            if (fallbackFn) fallbackFn();
+            return false;
+        }
+
+        ctx.save();
+        if (opts.roundRadius) {
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, opts.roundRadius);
+            ctx.clip();
+        }
+
+        if (opts.tileX) {
+            // Seamless horizontal scrolling strip for parallax layers
+            const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+            const tileW = Math.max(60, h * aspect);
+            const offset = ((opts.scroll || 0) % tileW + tileW) % tileW;
+            for (let tx = x - offset; tx < x + w + tileW; tx += tileW) {
+                ctx.drawImage(img, tx, y, tileW + 0.6, h);
+            }
+        } else if (opts.cover) {
+            // Cover crop preserving aspect ratio
+            const imgRatio = img.naturalWidth / img.naturalHeight;
+            const boxRatio = w / h;
+            let dw = w, dh = h, dx = x, dy = y;
+            if (imgRatio > boxRatio) {
+                dw = h * imgRatio;
+                dx = x - (dw - w) / 2;
+            } else {
+                dh = w / imgRatio;
+                dy = y - (dh - h) / 2;
+            }
+            ctx.drawImage(img, dx, dy, dw, dh);
+        } else {
+            // Contain fit centered inside bounding box
+            const imgRatio = img.naturalWidth / img.naturalHeight;
+            const boxRatio = w / h;
+            let dw = w, dh = h, dx = x, dy = y;
+            if (imgRatio > boxRatio) {
+                dh = w / imgRatio;
+                dy = y + (h - dh) / 2;
+            } else {
+                dw = h * imgRatio;
+                dx = x + (w - dw) / 2;
+            }
+            ctx.drawImage(img, dx, dy, dw, dh);
+        }
+
+        ctx.restore();
+        return true;
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. PROCEDURAL WEB AUDIO ENGINE (MUSIC + DYNAMIC SFX)
+    // ------------------------------------------------------------------------
+    class SoundEngine {
+        constructor() {
+            this.ctx = null;
+            this.muted = false;
+            this.initialized = false;
+            this.bgmTimer = null;
+            this.bgmMode = 'none';
+            this.noteIndex = 0;
+            this.engineOsc = null;
+            this.engineGain = null;
+            this.roadNode = null;
+            this.roadGain = null;
+            this.lastWarnBeep = 0;
+        }
+
+        init() {
+            if (this.initialized) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+                this.initialized = true;
+                this.setupContinuousLoops();
+            } catch (e) {
+                console.warn('Web Audio API tidak didukung:', e);
+            }
+        }
+
+        resume() {
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        }
+
+        toggleMute() {
+            this.init();
+            this.resume();
+            this.muted = !this.muted;
+            if (this.muted) {
+                this.setEngineState(false, 0, 'tol');
+            }
+            return this.muted;
+        }
+
+        setupContinuousLoops() {
+            if (!this.ctx) return;
+            this.engineOsc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            this.engineGain = this.ctx.createGain();
+
+            this.engineOsc.type = 'triangle';
+            this.engineOsc.frequency.value = 58;
+            filter.type = 'lowpass';
+            filter.frequency.value = 140;
+            this.engineGain.gain.value = 0;
+
+            this.engineOsc.connect(filter);
+            filter.connect(this.engineGain);
+            this.engineGain.connect(this.ctx.destination);
+            this.engineOsc.start();
+
+            const bufferSize = this.ctx.sampleRate * 2;
+            const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < bufferSize; i++) {
+                const white = Math.random() * 2 - 1;
+                b0 = 0.997 * b0 + white * 0.029;
+                b1 = 0.985 * b1 + white * 0.032;
+                b2 = 0.950 * b2 + white * 0.048;
+                output[i] = (b0 + b1 + b2 + white * 0.18) * 0.5;
+            }
+            this.roadNode = this.ctx.createBufferSource();
+            this.roadNode.buffer = noiseBuffer;
+            this.roadNode.loop = true;
+
+            const roadFilter = this.ctx.createBiquadFilter();
+            roadFilter.type = 'bandpass';
+            roadFilter.frequency.value = 260;
+
+            this.roadGain = this.ctx.createGain();
+            this.roadGain.gain.value = 0;
+
+            this.roadNode.connect(roadFilter);
+            roadFilter.connect(this.roadGain);
+            this.roadGain.connect(this.ctx.destination);
+            this.roadNode.start();
+        }
+
+        setEngineState(active, speedMultiplier, roadType) {
+            if (!this.initialized || !this.ctx || !this.engineGain) return;
+            const now = this.ctx.currentTime;
+            if (this.muted || !active) {
+                this.engineGain.gain.setTargetAtTime(0, now, 0.15);
+                this.roadGain.gain.setTargetAtTime(0, now, 0.15);
+                return;
+            }
+            const freq = 52 + (speedMultiplier * 24);
+            this.engineOsc.frequency.setTargetAtTime(freq, now, 0.15);
+            this.engineGain.gain.setTargetAtTime(0.032, now, 0.2);
+
+            const roadVol = roadType === 'tol' ? 0.016 : (roadType === 'pantura' ? 0.03 : 0.024);
+            this.roadGain.gain.setTargetAtTime(roadVol, now, 0.2);
+        }
+
+        playTone(freq, duration, type = 'sine', vol = 0.12, delay = 0) {
+            if (!this.initialized || this.muted || !this.ctx) return;
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        }
+
+        playSFX(name) {
+            this.init();
+            this.resume();
+            if (this.muted || !this.ctx) return;
+
+            switch (name) {
+                case 'click':
+                    this.playTone(520, 0.07, 'sine', 0.1);
+                    break;
+                case 'pop':
+                    this.playTone(440, 0.06, 'triangle', 0.12);
+                    this.playTone(660, 0.08, 'triangle', 0.12, 0.04);
+                    break;
+                case 'rotate':
+                    this.playTone(360, 0.06, 'sine', 0.1);
+                    this.playTone(480, 0.07, 'sine', 0.1, 0.05);
+                    break;
+                case 'pack':
+                    this.playTone(220, 0.11, 'triangle', 0.16);
+                    this.playTone(330, 0.12, 'sine', 0.12, 0.04);
+                    break;
+                case 'error':
+                    this.playTone(170, 0.12, 'sawtooth', 0.09);
+                    this.playTone(140, 0.16, 'sawtooth', 0.09, 0.11);
+                    break;
+                case 'horn':
+                    this.playTone(440, 0.11, 'sawtooth', 0.08);
+                    this.playTone(554.37, 0.11, 'sawtooth', 0.08);
+                    this.playTone(440, 0.18, 'sawtooth', 0.08, 0.15);
+                    this.playTone(554.37, 0.18, 'sawtooth', 0.08, 0.15);
+                    break;
+                case 'etoll':
+                    this.playTone(2093, 0.09, 'sine', 0.12);
+                    this.playTone(2637, 0.12, 'sine', 0.1, 0.09);
+                    break;
+                case 'event':
+                    this.playTone(587.33, 0.12, 'triangle', 0.12);
+                    this.playTone(440, 0.18, 'triangle', 0.12, 0.11);
+                    break;
+                case 'success':
+                    this.playTone(523.25, 0.1, 'sine', 0.13);
+                    this.playTone(659.25, 0.1, 'sine', 0.13, 0.08);
+                    this.playTone(783.99, 0.2, 'sine', 0.14, 0.16);
+                    break;
+                case 'bump':
+                    this.playTone(110, 0.22, 'sawtooth', 0.16);
+                    this.playTone(75, 0.25, 'triangle', 0.18, 0.05);
+                    break;
+                case 'bedug':
+                    this.playTone(98, 0.55, 'sine', 0.22);
+                    this.playTone(65.4, 0.65, 'triangle', 0.2, 0.03);
+                    break;
+                case 'warn':
+                    if (performance.now() - this.lastWarnBeep > 4000) {
+                        this.lastWarnBeep = performance.now();
+                        this.playTone(880, 0.09, 'sine', 0.08);
+                        this.playTone(880, 0.09, 'sine', 0.08, 0.14);
+                    }
+                    break;
+            }
+        }
+
+        startBGM(mode) {
+            if (this.bgmMode === mode && this.bgmTimer) return;
+            this.stopBGM();
+            this.bgmMode = mode;
+            this.noteIndex = 0;
+
+            if (mode === 'opening') {
+                const notes = [
+                    392.00, 440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00,
+                    329.63, 392.00, 440.00, 523.25, 440.00, 392.00, 329.63, 293.66
+                ];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initialized) return;
+                    const freq = notes[this.noteIndex % notes.length];
+                    this.playTone(freq, 0.42, 'sine', 0.05);
+                    if (this.noteIndex % 4 === 0) {
+                        this.playTone(freq * 0.5, 0.7, 'triangle', 0.035);
+                    }
+                    this.noteIndex++;
+                }, 460);
+            } else if (mode === 'win') {
+                const takbirNotes = [
+                    392.00, 523.25, 523.25, 587.33, 659.25, 587.33, 523.25, 0,
+                    659.25, 587.33, 523.25, 440.00, 392.00, 440.00, 523.25, 0
+                ];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initialized) return;
+                    const idx = this.noteIndex % takbirNotes.length;
+                    const freq = takbirNotes[idx];
+                    if (freq > 0) {
+                        this.playTone(freq, 0.35, 'triangle', 0.09);
+                        this.playTone(freq * 1.5, 0.25, 'sine', 0.03);
+                    }
+                    if (idx === 0 || idx === 8) {
+                        this.playTone(82.4, 0.45, 'sine', 0.16);
+                    }
+                    this.noteIndex++;
+                }, 360);
+            } else if (mode === 'lose') {
+                const sadNotes = [329.63, 293.66, 261.63, 246.94, 220.00, 0, 246.94, 220.00];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initialized) return;
+                    const freq = sadNotes[this.noteIndex % sadNotes.length];
+                    if (freq > 0) {
+                        this.playTone(freq, 0.65, 'sine', 0.06);
+                    }
+                    this.noteIndex++;
+                }, 620);
+            }
+        }
+
+        stopBGM() {
+            if (this.bgmTimer) {
+                clearInterval(this.bgmTimer);
+                this.bgmTimer = null;
+            }
+            this.bgmMode = 'none';
+        }
+    }
+
+    const audio = new SoundEngine();
+
+    // ------------------------------------------------------------------------
+    // 4. GAME DATA: DIFFICULTIES, ITEMS, ROUTES, STAGES, ALL 10 ROAD EVENTS
+    // ------------------------------------------------------------------------
+    const DIFFICULTIES = {
+        easy: {
+            name: 'Mudik Dini (H-4)',
+            money: 2000000,
+            hours: 28,
+            desc: 'Arus lengang, waktu longgar',
+            color: '#2E8B57',
+            staminaMult: 0.85,
+            zoneWidth: 0.28,
+            obstacleSpeed: 0.82,
+            eventProb: 0.72
+        },
+        normal: {
+            name: 'Arus Puncak (H-2)',
+            money: 1500000,
+            hours: 24,
+            desc: 'Tantangan standar mudik',
+            color: '#E5B45B',
+            staminaMult: 1.0,
+            zoneWidth: 0.20,
+            obstacleSpeed: 1.0,
+            eventProb: 0.90
+        },
+        hard: {
+            name: 'Mepet Takbiran (H-1)',
+            money: 1100000,
+            hours: 20,
+            desc: 'Waktu sempit, rawan macet',
+            color: '#D97848',
+            staminaMult: 1.22,
+            zoneWidth: 0.14,
+            obstacleSpeed: 1.25,
+            eventProb: 1.0
+        }
+    };
+
+    const CATALOG_ITEMS = [
+        { id: 'koper', spriteKey: 'item_koper', name: 'Koper Pakaian', short: 'Koper', weight: 12, w: 2, h: 2, price: 0, maxQty: 1, mandatory: true, desc: 'Wajib dibawa (syarat sah mudik)' },
+        { id: 'oleholeh', spriteKey: 'item_oleh_oleh', name: 'Kardus Oleh-Oleh', short: 'Oleh-Oleh', weight: 8, w: 2, h: 1, price: 150000, maxQty: 4, mandatory: false, desc: '+500 poin/dus & bisa dibagi di jalan' },
+        { id: 'cooler', spriteKey: 'item_cooler_box', name: 'Cooler Box Bekal', short: 'Cooler', weight: 6, w: 2, h: 1, price: 120000, maxQty: 2, mandatory: false, desc: '3x pakai (+15% Stamina) tanpa biaya' },
+        { id: 'jeriken', spriteKey: 'item_jeriken', name: 'Jeriken BBM 10L', short: 'Jeriken', weight: 10, w: 1, h: 2, price: 160000, maxQty: 2, mandatory: false, desc: 'Cadangan +10L BBM darurat' },
+        { id: 'toolkit', spriteKey: 'item_toolkit', name: 'Tool Kit & Pompa', short: 'Tool Kit', weight: 5, w: 1, h: 1, price: 100000, maxQty: 1, mandatory: false, desc: 'Pangkas waktu & biaya perbaikan' },
+        { id: 'kopi', spriteKey: 'item_kopi', name: 'Kopi & Suplemen', short: 'Kopi', weight: 2, w: 1, h: 1, price: 45000, maxQty: 3, mandatory: false, desc: 'Instan +20% Stamina (efek 2 jam)' }
+    ];
+
+    const ROUTE_TYPES = {
+        tol: {
+            name: 'Tol Trans-Jawa',
+            speed: 92,
+            kmPerLiter: 14,
+            tollPerKm: 1350,
+            staminaDrain: 4.5,
+            distMult: 1.0,
+            color: '#2E8B57',
+            badge: 'Cepat • Tarif e-Toll • Rawan One-Way'
+        },
+        pantura: {
+            name: 'Arteri Pantura',
+            speed: 62,
+            kmPerLiter: 10.5,
+            tollPerKm: 0,
+            staminaDrain: 5.5,
+            distMult: 1.0,
+            color: '#D97848',
+            badge: 'Gratis • Banyak SPBU • Pasar Tumpah'
+        },
+        alternatif: {
+            name: 'Jalur Alternatif Desa',
+            speed: 48,
+            kmPerLiter: 12,
+            tollPerKm: 0,
+            staminaDrain: 2.8,
+            distMult: 1.15,
+            color: '#3B7A9E',
+            badge: 'Gratis • Sejuk (Hemat Stamina) • +15% Jarak'
+        }
+    };
+
+    // Semi-procedural Java route nodes (Jakarta -> 3 intermediate cities -> Kampung Halaman Surabaya)
+    const STAGE_POOL = [
+        [
+            { city: 'Cikampek', dist: 85, weather: 'Cerah', tag: 'Simpul Utama Timur' },
+            { city: 'Karawang', dist: 78, weather: 'Hujan Ringan', tag: 'Arus Padat' }
+        ],
+        [
+            { city: 'Cirebon', dist: 145, weather: 'Cerah', tag: 'Pesisir Utara' },
+            { city: 'Tegal', dist: 155, weather: 'Hujan Deras', tag: 'Rawan Genangan' },
+            { city: 'Pemalang', dist: 150, weather: 'Cerah', tag: 'Banyak Pasar Tumpah' }
+        ],
+        [
+            { city: 'Kendal', dist: 135, weather: 'Mendung', tag: 'Jalur Pesisir Tengah' },
+            { city: 'Semarang', dist: 145, weather: 'Hujan Deras', tag: 'Tanjakan & Turunan' },
+            { city: 'Salatiga', dist: 155, weather: 'Mendung', tag: 'Kabut Pegunungan' }
+        ],
+        [
+            { city: 'Solo', dist: 125, weather: 'Cerah', tag: 'Simpul Jawa Tengah' },
+            { city: 'Ngawi', dist: 140, weather: 'Cerah', tag: 'Perbatasan Jatim' },
+            { city: 'Madiun', dist: 145, weather: 'Senja', tag: 'Jalur Lurus Timur' }
+        ],
+        [
+            { city: 'Kampung Halaman (Surabaya)', dist: 165, weather: 'Senja', tag: 'Etape Terakhir Menuju Rumah!' }
+        ]
+    ];
+
+    // All 10 Iconic Mudik Road Events mapped to the 6 Event Card sprites
+    const ROAD_EVENTS = [
+        {
+            title: '1. Pasar Tumpah Pagi Hari',
+            desc: 'Keramaian pedagang & warga memakan setengah badan jalan Pantura.',
+            spriteKey: 'event_pasar_tumpah',
+            routes: ['pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Sabar Mengantre',
+                    sub: '-45 Mnt • Aman & Tenang',
+                    effect: (s) => { s.timeLeft -= 45; return 'Anda bersabar mengikuti arus hingga pasar terurai (-45 mnt).'; }
+                },
+                {
+                    label: 'Lewat Jalan Tikus',
+                    sub: '-Rp 20rb • -20 Mnt (Risiko 30% Nyasar)',
+                    effect: (s) => {
+                        s.money = Math.max(0, s.money - 20000);
+                        if (Math.random() < 0.30) {
+                            s.timeLeft -= 50;
+                            return 'Waduh! Gang buntu di kampung, harus putar balik (-50 mnt).';
+                        }
+                        s.timeLeft -= 20;
+                        return 'Berhasil! Dipandu warga lokal tembus jalan utama (-20 mnt).';
+                    }
+                }
+            ]
+        },
+        {
+            title: '2. Sistem One-Way & Contraflow',
+            desc: 'Polisi memberlakukan rekayasa satu arah di gerbang tol arah timur.',
+            spriteKey: 'event_toll_gate',
+            routes: ['tol'],
+            options: [
+                {
+                    label: 'Alihkan ke Arteri Pantura',
+                    sub: 'Pindah ke jalur Pantura • Tanpa macet',
+                    effect: (s) => {
+                        s.currentRoute = 'pantura';
+                        return 'Anda keluar pintu tol terdekat dan melanjutkan lewat Arteri Pantura.';
+                    }
+                },
+                {
+                    label: 'Tunggu di Rest Area Tol',
+                    sub: '-60 Mnt • +12% Stamina',
+                    effect: (s) => {
+                        s.timeLeft -= 60;
+                        s.stamina = Math.min(100, s.stamina + 12);
+                        return 'Menunggu arus dibuka kembali sambil meluruskan kaki (+12% Stamina).';
+                    }
+                }
+            ]
+        },
+        {
+            title: '3. Antrean SPBU Mengular 1 Km',
+            desc: 'Antrean panjang di SPBU. Gunakan presisi nozel atau jeriken cadangan!',
+            spriteKey: 'event_spbu_queue',
+            routes: ['tol', 'pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Isi Presisi Nozel SPBU',
+                    sub: 'Mini-Game Nozel • Hemat waktu & biaya',
+                    triggerMiniGame: 'timing_fuel'
+                },
+                {
+                    label: 'Tuang Jeriken / Lewati',
+                    sub: 'Pakai Jeriken (+10L) atau lanjut jalan',
+                    effect: (s) => {
+                        const jIdx = s.packedItems.findIndex(i => i.id === 'jeriken');
+                        if (jIdx !== -1) {
+                            removePackedItemByIndex(jIdx);
+                            s.fuel = Math.min(s.maxFuel, s.fuel + 10);
+                            s.timeLeft -= 10;
+                            return 'Jeriken cadangan dituang di bahu jalan (+10L BBM, -10 mnt)!';
+                        }
+                        return 'Tidak ada jeriken cadangan, Anda memutuskan lanjut mencari SPBU sepi.';
+                    }
+                }
+            ]
+        },
+        {
+            title: '4. Saldo e-Toll Kurang di Gerbang',
+            desc: 'Palang otomatis tertutup di gerbang keluar tol, klakson mulai bersahutan.',
+            spriteKey: 'event_toll_gate',
+            routes: ['tol'],
+            options: [
+                {
+                    label: 'Uji Refleks Tap Kartu',
+                    sub: 'Mini-Game Tap e-Toll Kilat',
+                    triggerMiniGame: 'timing_toll'
+                },
+                {
+                    label: 'Top-Up via m-Banking',
+                    sub: '-15 Mnt • Admin Rp 5rb',
+                    effect: (s) => {
+                        s.timeLeft -= 15;
+                        s.money = Math.max(0, s.money - 5000);
+                        return 'Sinyal agak lambat, saldo berhasil terisi setelah 15 menit.';
+                    }
+                }
+            ]
+        },
+        {
+            title: '5. Hujan Deras & Jalan Berlubang',
+            desc: 'Wiper bekerja maksimal, jarak pandang terbatas dan banyak genangan.',
+            spriteKey: 'event_heavy_rain',
+            routes: ['tol', 'pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Fokus Hindari Lubang',
+                    sub: 'Mini-Game 3 Lajur (6 Detik)',
+                    triggerMiniGame: 'dodge'
+                },
+                {
+                    label: 'Pelankan Mobil Ekstra',
+                    sub: '-30 Mnt • -10% Stamina',
+                    effect: (s) => {
+                        s.timeLeft -= 30;
+                        s.stamina = Math.max(5, s.stamina - 10);
+                        return 'Melaju ekstra hati-hati menembus hujan deras (-30 mnt).';
+                    }
+                }
+            ]
+        },
+        {
+            title: '6. Ban Belakang Kempes Kena Paku',
+            desc: 'Setir terasa berat ke kiri! Ban belakang kempes di pinggir jalan.',
+            spriteKey: 'event_flat_tire',
+            routes: ['pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Pasang Ban Serep / Tool Kit',
+                    sub: 'Cek Tool Kit di bagasi',
+                    effect: (s) => {
+                        const hasKit = s.packedItems.some(i => i.id === 'toolkit');
+                        if (hasKit) {
+                            s.timeLeft -= 20;
+                            s.stamina = Math.max(5, s.stamina - 8);
+                            return 'Berkat Tool Kit & Pompa di bagasi, selesai dalam 20 menit!';
+                        }
+                        s.timeLeft -= 55;
+                        s.money = Math.max(0, s.money - 75000);
+                        return 'Tanpa Tool Kit, panggil tambal ban keliling (-Rp 75rb, -55 mnt).';
+                    }
+                },
+                {
+                    label: 'Cari Bengkel Terdekat',
+                    sub: '-45 Mnt • -Rp 60rb',
+                    effect: (s) => {
+                        s.timeLeft -= 45;
+                        s.money = Math.max(0, s.money - 60000);
+                        return 'Menemukan kios tambal ban di tepi jalan (-Rp 60rb, -45 mnt).';
+                    }
+                }
+            ]
+        },
+        {
+            title: '7. Adzan Maghrib & Waktu Berbuka',
+            desc: 'Suasana jalanan melambat, masjid besar di depan ramai pembagi takjil.',
+            spriteKey: 'event_mosque_rest',
+            routes: ['tol', 'pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Berbuka & Salat di Masjid',
+                    sub: '-40 Mnt • +40% Stamina • -Rp 30rb',
+                    effect: (s) => {
+                        s.timeLeft -= 40;
+                        s.stamina = Math.min(100, s.stamina + 40);
+                        s.money = Math.max(0, s.money - 30000);
+                        return 'Berbuka hangat dan salat berjamaah memulihkan semangat (+40% Stamina)!';
+                    }
+                },
+                {
+                    label: 'Buka Puasa di Dalam Mobil',
+                    sub: '-10 Mnt • +15% Stamina (Bekal)',
+                    effect: (s) => {
+                        s.timeLeft -= 10;
+                        s.stamina = Math.min(100, s.stamina + 15);
+                        return 'Menikmati takjil dan air minum sambil tetap melaju pelan.';
+                    }
+                }
+            ]
+        },
+        {
+            title: '8. Truk Overload Mogok di Tanjakan',
+            desc: 'Truk besar gagal menanjak dan menutup sebagian lajur jalan.',
+            spriteKey: 'event_pasar_tumpah',
+            routes: ['pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Matikan Mesin & Tunggu',
+                    sub: '-65 Mnt • Hemat BBM',
+                    effect: (s) => {
+                        s.timeLeft -= 65;
+                        return 'Mesin dimatikan selama evakuasi truk sehingga BBM tetap hemat.';
+                    }
+                },
+                {
+                    label: 'Nyalakan AC Sambil Menunggu',
+                    sub: '-65 Mnt • -3L BBM • +10% Stamina',
+                    effect: (s) => {
+                        s.timeLeft -= 65;
+                        s.fuel = Math.max(0, s.fuel - 3);
+                        s.stamina = Math.min(100, s.stamina + 10);
+                        return 'Kabin tetap sejuk selama antrean evakuasi (-3L BBM, +10% Stamina).';
+                    }
+                }
+            ]
+        },
+        {
+            title: '9. Pos Pemeriksaan & Bagi Takjil',
+            desc: 'Petugas posko mudik memeriksa kelengkapan surat kendaraan.',
+            spriteKey: 'event_toll_gate',
+            routes: ['tol', 'pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Tunjukkan SIM & STNK',
+                    sub: '-10 Mnt • Lancar',
+                    effect: (s) => {
+                        s.timeLeft -= 10;
+                        return 'Surat lengkap! Pemeriksaan berjalan tertib dalam 10 menit.';
+                    }
+                },
+                {
+                    label: 'Bagikan 1 Kardus Oleh-Oleh',
+                    sub: 'Jika punya Oleh-Oleh: +12% Progres Rute',
+                    effect: (s) => {
+                        const idx = s.packedItems.findIndex(i => i.id === 'oleholeh');
+                        if (idx !== -1) {
+                            removePackedItemByIndex(idx);
+                            s.stageProgress = Math.min(0.95, s.stageProgress + 0.12);
+                            return 'Petugas berterima kasih dan memberi info jalur pintas bebas macet!';
+                        }
+                        s.timeLeft -= 10;
+                        return 'Tidak ada kardus oleh-oleh tersisa, pemeriksaan berjalan normal.';
+                    }
+                }
+            ]
+        },
+        {
+            title: '10. Pemandangan Senja Pesisir & Desa',
+            desc: 'Langit jingga keemasan membentang indah di tengah perjalanan.',
+            spriteKey: 'event_mosque_rest',
+            routes: ['pantura', 'alternatif'],
+            options: [
+                {
+                    label: 'Menepi Foto Keluarga',
+                    sub: '-15 Mnt • +25% Stamina',
+                    effect: (s) => {
+                        s.timeLeft -= 15;
+                        s.stamina = Math.min(100, s.stamina + 25);
+                        return 'Momen hangat bersama keluarga menyegarkan pikiran (+25% Stamina)!';
+                    }
+                },
+                {
+                    label: 'Nikmati Sambil Menyetir',
+                    sub: '0 Mnt • +10% Stamina',
+                    effect: (s) => {
+                        s.stamina = Math.min(100, s.stamina + 10);
+                        return 'Suasana senja yang syahdu mengurangi rasa penat (+10% Stamina).';
+                    }
+                }
+            ]
+        }
+    ];
+
+    const RULEBOOK_TABS = [
+        {
+            title: '1. Misi',
+            lines: [
+                'Kendarai mobil keluarga melintasi 5 etape kota dari Jakarta menuju Kampung Halaman sebelum pukul 19.00 WIB (Malam Takbiran).',
+                'Jaga 4 indikator utama: Waktu, BBM (45L), Stamina Pengemudi, dan Saldo Uang/e-Toll. Jika BBM habis tanpa cadangan atau Stamina 0%, perjalanan gagal.'
+            ]
+        },
+        {
+            title: '2. Bagasi',
+            lines: [
+                'Tahap 1: Pilih barang sesuai modal dan batas suspensi maksimal 60 kg. Tiap tambahan 10 kg membuat BBM 2% lebih boros.',
+                'Tahap 2: Susun barang ke dalam grid bagasi 5x4. Tekan tombol Putar (atau tombol R) untuk mengubah orientasi barang.'
+            ]
+        },
+        {
+            title: '3. Jalur',
+            lines: [
+                'Tol Trans-Jawa: Tercepat & hemat BBM, butuh saldo e-Toll. Arteri Pantura: Gratis & banyak SPBU, rawan pasar tumpah. Jalur Alternatif: Sejuk (+15% jarak).',
+                'Mini-Game Presisi Nozel/e-Toll: Ketuk saat jarum di zona hijau. Mini-Game Hindari Lubang: Geser kiri/kanan selama 6 detik.'
+            ]
+        },
+        {
+            title: '4. Sprite',
+            lines: [
+                'Letakkan file PNG transparan Anda di folder assets/ (contoh: logo_title.png, car_side_cruising.png, bg_tol_far.png, item_koper.png, diorama_victory.png).',
+                'Game otomatis memakai sprite PNG yang tersedia di folder assets/ dan menggunakan ilustrasi vektor bawaan untuk file yang belum ditambahkan.'
+            ]
+        }
+    ];
+
+    // ------------------------------------------------------------------------
+    // 5. CENTRAL GAME STATE & HITBOX REGISTRY
+    // ------------------------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let hitboxes = [];
+    let lastTimestamp = 0;
+    let uidCounter = 1;
+
+    const state = {
+        screen: 'LOADING', // LOADING, TITLE, SHOP, PACKING, JUNCTION, CRUISING, EVENT, PITSTOP, MINIGAME, ENDING
+        difficulty: 'normal',
+        showRules: false,
+        ruleTab: 0,
+        animTime: 0,
+        bgScroll: 0,
+        roadScroll: 0,
+
+        // Resources
+        money: 1500000,
+        fuel: 45,
+        maxFuel: 45,
+        stamina: 100,
+        timeLeft: 24 * 60,
+        totalMinutesInitial: 24 * 60,
+        caffeineCrashTimer: 0,
+
+        // Packing
+        cart: { koper: 1, oleholeh: 2, cooler: 1, jeriken: 0, toolkit: 1, kopi: 1 },
+        gridCols: 5,
+        gridRows: 4,
+        grid: [],
+        packedItems: [],
+        unpackedQueue: [],
+        selectedUnpackedIdx: 0,
+        rotatePreview: false,
+
+        // Route & Journey
+        stages: [],
+        currentStageIdx: 0,
+        currentRoute: 'tol',
+        stageProgress: 0,
+        speedMode: 'normal',
+        nextEventAt: 0.45,
+        eventsTriggeredInStage: 0,
+
+        // Active Event
+        activeEvent: null,
+        eventResultText: null,
+
+        // Mini-Game State
+        miniGame: {
+            type: 'timing_fuel',
+            cursor: 0,
+            dir: 1,
+            zoneStart: 0.4,
+            zoneWidth: 0.2,
+            resolved: false,
+            resultMsg: '',
+            timer: 6,
+            lane: 1,
+            obstacles: [],
+            hits: 0
+        },
+
+        // Ending State
+        ending: {
+            win: false,
+            failType: 'traffic', // 'traffic' | 'fuel' | 'fatigue'
+            reason: '',
+            score: 0,
+            rank: 'B',
+            rankTitle: 'Pejuang Arus Mudik',
+            breakdown: []
+        },
+        fireworks: []
+    };
+
+    function registerHitbox(id, x, y, w, h, onClick) {
+        hitboxes.push({ id, x, y, w, h, onClick });
+    }
+
+    function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function formatRp(num) {
+        return 'Rp ' + Math.max(0, Math.round(num)).toLocaleString('id-ID');
+    }
+
+    function formatDuration(mins) {
+        const m = Math.max(0, Math.round(mins));
+        const h = Math.floor(m / 60);
+        const rem = m % 60;
+        return `${h}j ${String(rem).padStart(2, '0')}m`;
+    }
+
+    function getCurrentClockHour() {
+        const hoursBefore = state.timeLeft / 60;
+        let hr = (19 - hoursBefore) % 24;
+        if (hr < 0) hr += 24;
+        return hr;
+    }
+
+    function getClockString() {
+        const hrFloat = getCurrentClockHour();
+        const h = Math.floor(hrFloat);
+        const m = Math.floor((hrFloat - h) * 60);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} WIB`;
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. PREPARATION & PACKING LOGIC
+    // ------------------------------------------------------------------------
+    function generateProceduralStages() {
+        return STAGE_POOL.map(pool => {
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            return { ...pick };
+        });
+    }
+
+    function startNewPreparation() {
+        const diff = DIFFICULTIES[state.difficulty];
+        state.money = diff.money;
+        state.fuel = 45;
+        state.maxFuel = 45;
+        state.stamina = 100;
+        state.timeLeft = diff.hours * 60;
+        state.totalMinutesInitial = diff.hours * 60;
+        state.caffeineCrashTimer = 0;
+        state.cart = { koper: 1, oleholeh: 2, cooler: 1, jeriken: 0, toolkit: 1, kopi: 1 };
+        state.stages = generateProceduralStages();
+        state.currentStageIdx = 0;
+        state.stageProgress = 0;
+        state.speedMode = 'normal';
+        state.screen = 'SHOP';
+    }
+
+    function getCartTotals() {
+        let weight = 0;
+        let cost = 0;
+        for (const item of CATALOG_ITEMS) {
+            const qty = state.cart[item.id] || 0;
+            weight += item.weight * qty;
+            cost += item.price * qty;
+        }
+        return { weight, cost };
+    }
+
+    function enterPackingPhase() {
+        const { cost } = getCartTotals();
+        if (cost > state.money) {
+            audio.playSFX('error');
+            showToast('Saldo tidak cukup untuk semua belanjaan!');
+            return;
+        }
+        state.money -= cost;
+
+        state.grid = Array.from({ length: state.gridRows }, () => Array(state.gridCols).fill(null));
+        state.packedItems = [];
+        state.unpackedQueue = [];
+
+        for (const cat of CATALOG_ITEMS) {
+            const qty = state.cart[cat.id] || 0;
+            for (let i = 0; i < qty; i++) {
+                state.unpackedQueue.push({
+                    uid: uidCounter++,
+                    id: cat.id,
+                    spriteKey: cat.spriteKey,
+                    name: cat.name,
+                    short: cat.short,
+                    weight: cat.weight,
+                    w: cat.w,
+                    h: cat.h,
+                    charges: cat.id === 'cooler' ? 3 : 1
+                });
+            }
+        }
+        state.selectedUnpackedIdx = 0;
+        state.rotatePreview = false;
+        autoPackRemaining();
+        state.screen = 'PACKING';
+        audio.playSFX('pop');
+    }
+
+    function canFitAt(gx, gy, w, h) {
+        if (gx < 0 || gy < 0 || gx + w > state.gridCols || gy + h > state.gridRows) return false;
+        for (let r = gy; r < gy + h; r++) {
+            for (let c = gx; c < gx + w; c++) {
+                if (state.grid[r][c] !== null) return false;
+            }
+        }
+        return true;
+    }
+
+    function placeItemInGrid(gx, gy) {
+        if (state.unpackedQueue.length === 0) return;
+        const item = state.unpackedQueue[state.selectedUnpackedIdx];
+        const w = state.rotatePreview ? item.h : item.w;
+        const h = state.rotatePreview ? item.w : item.h;
+
+        if (!canFitAt(gx, gy, w, h)) {
+            audio.playSFX('error');
+            showToast('Tidak muat di posisi tersebut!');
+            return;
+        }
+
+        for (let r = gy; r < gy + h; r++) {
+            for (let c = gx; c < gx + w; c++) {
+                state.grid[r][c] = item.uid;
+            }
+        }
+        state.packedItems.push({ ...item, gx, gy, w, h });
+        state.unpackedQueue.splice(state.selectedUnpackedIdx, 1);
+        state.selectedUnpackedIdx = Math.min(state.selectedUnpackedIdx, Math.max(0, state.unpackedQueue.length - 1));
+        state.rotatePreview = false;
+        audio.playSFX('pack');
+    }
+
+    function removePackedItem(uid) {
+        const idx = state.packedItems.findIndex(p => p.uid === uid);
+        if (idx === -1) return;
+        const removed = state.packedItems[idx];
+        for (let r = removed.gy; r < removed.gy + removed.h; r++) {
+            for (let c = removed.gx; c < removed.gx + removed.w; c++) {
+                state.grid[r][c] = null;
+            }
+        }
+        state.packedItems.splice(idx, 1);
+        const cat = CATALOG_ITEMS.find(c => c.id === removed.id);
+        state.unpackedQueue.push({
+            ...removed,
+            w: cat ? cat.w : removed.w,
+            h: cat ? cat.h : removed.h
+        });
+        state.selectedUnpackedIdx = state.unpackedQueue.length - 1;
+        audio.playSFX('click');
+    }
+
+    function removePackedItemByIndex(idx) {
+        const item = state.packedItems[idx];
+        if (!item) return;
+        for (let r = item.gy; r < item.gy + item.h; r++) {
+            for (let c = item.gx; c < item.gx + item.w; c++) {
+                state.grid[r][c] = null;
+            }
+        }
+        state.packedItems.splice(idx, 1);
+    }
+
+    function autoPackRemaining() {
+        let placedAny = false;
+        const remaining = [...state.unpackedQueue];
+        for (const item of remaining) {
+            let placed = false;
+            const orientations = [
+                { w: item.w, h: item.h },
+                { w: item.h, h: item.w }
+            ];
+            for (const ori of orientations) {
+                for (let r = 0; r < state.gridRows && !placed; r++) {
+                    for (let c = 0; c < state.gridCols && !placed; c++) {
+                        if (canFitAt(c, r, ori.w, ori.h)) {
+                            for (let rr = r; rr < r + ori.h; rr++) {
+                                for (let cc = c; cc < c + ori.w; cc++) {
+                                    state.grid[rr][cc] = item.uid;
+                                }
+                            }
+                            state.packedItems.push({ ...item, gx: c, gy: r, w: ori.w, h: ori.h });
+                            const qIdx = state.unpackedQueue.findIndex(u => u.uid === item.uid);
+                            if (qIdx !== -1) state.unpackedQueue.splice(qIdx, 1);
+                            placed = true;
+                            placedAny = true;
+                        }
+                    }
+                }
+                if (placed) break;
+            }
+        }
+        state.selectedUnpackedIdx = 0;
+        if (placedAny) audio.playSFX('pack');
+    }
+
+    function departJourney() {
+        const hasSuitcase = state.packedItems.some(i => i.id === 'koper');
+        if (!hasSuitcase) {
+            audio.playSFX('error');
+            showToast('Koper Pakaian wajib dimasukkan ke bagasi!');
+            return;
+        }
+        if (state.unpackedQueue.length > 0) {
+            const refund = state.unpackedQueue.reduce((acc, u) => {
+                const cat = CATALOG_ITEMS.find(c => c.id === u.id);
+                return acc + (cat ? cat.price : 0);
+            }, 0);
+            state.money += refund;
+            state.unpackedQueue = [];
+            showToast(`Barang tak muat ditinggal (+${formatRp(refund)})`);
+        }
+        audio.stopBGM();
+        audio.playSFX('horn');
+        state.currentStageIdx = 0;
+        state.stageProgress = 0;
+        state.screen = 'JUNCTION';
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. DRIVING, EVENTS, MINI-GAMES & ENDING LOGIC
+    // ------------------------------------------------------------------------
+    function selectRoute(routeKey) {
+        const stage = state.stages[state.currentStageIdx];
+        const route = ROUTE_TYPES[routeKey];
+        const estKm = Math.round(stage.dist * route.distMult);
+        const tollCost = route.tollPerKm * estKm;
+
+        if (tollCost > state.money) {
+            audio.playSFX('error');
+            showToast('Saldo e-Toll tidak mencukupi untuk jalur ini!');
+            return;
+        }
+
+        state.money -= tollCost;
+        state.currentRoute = routeKey;
+        state.stageProgress = 0;
+        state.eventsTriggeredInStage = 0;
+        state.nextEventAt = 0.35 + Math.random() * 0.25;
+        state.screen = 'CRUISING';
+
+        if (tollCost > 0) {
+            audio.playSFX('etoll');
+            showToast(`Masuk ${route.name} (-${formatRp(tollCost)})`);
+        } else {
+            audio.playSFX('horn');
+            showToast(`Melaju lewat ${route.name}`);
+        }
+    }
+
+    function useConsumableItem(itemId) {
+        const idx = state.packedItems.findIndex(i => i.id === itemId);
+        if (idx === -1) return;
+        const item = state.packedItems[idx];
+
+        if (itemId === 'cooler') {
+            state.stamina = Math.min(100, state.stamina + 15);
+            item.charges--;
+            audio.playSFX('success');
+            showToast(`Menikmati bekal Cooler Box (+15% Stamina, sisa ${item.charges}x)`);
+            if (item.charges <= 0) removePackedItemByIndex(idx);
+        } else if (itemId === 'jeriken') {
+            state.fuel = Math.min(state.maxFuel, state.fuel + 10);
+            removePackedItemByIndex(idx);
+            audio.playSFX('success');
+            showToast('Jeriken cadangan dituang! (+10 Liter BBM)');
+        } else if (itemId === 'kopi') {
+            state.stamina = Math.min(100, state.stamina + 20);
+            state.caffeineCrashTimer = 120; // 2 hours game time
+            removePackedItemByIndex(idx);
+            audio.playSFX('success');
+            showToast('Minum kopi hangat! (+20% Stamina, waspada crash 2 jam lagi)');
+        }
+    }
+
+    function triggerRandomRoadEvent() {
+        const candidates = ROAD_EVENTS.filter(ev => ev.routes.includes(state.currentRoute));
+        const picked = candidates[Math.floor(Math.random() * candidates.length)] || ROAD_EVENTS[0];
+        state.activeEvent = picked;
+        state.eventResultText = null;
+        state.screen = 'EVENT';
+        audio.playSFX('event');
+    }
+
+    function startMiniGame(type) {
+        const diff = DIFFICULTIES[state.difficulty];
+        const hazardTypes = ['cone', 'pothole', 'truck'];
+        state.miniGame = {
+            type,
+            cursor: 0.1,
+            dir: 1,
+            zoneStart: 0.5 - diff.zoneWidth / 2,
+            zoneWidth: diff.zoneWidth,
+            resolved: false,
+            resultMsg: '',
+            timer: 6.0,
+            lane: 1,
+            obstacles: [
+                { lane: 0, y: -0.2, kind: hazardTypes[0] },
+                { lane: 2, y: -0.65, kind: hazardTypes[1] },
+                { lane: 1, y: -1.1, kind: hazardTypes[2] }
+            ],
+            hits: 0
+        };
+        state.screen = 'MINIGAME';
+        audio.playSFX('pop');
+    }
+
+    function resolveTimingMiniGame() {
+        const mg = state.miniGame;
+        if (mg.resolved) return;
+        mg.resolved = true;
+        const inGreen = mg.cursor >= mg.zoneStart && mg.cursor <= (mg.zoneStart + mg.zoneWidth);
+
+        if (mg.type === 'timing_fuel') {
+            if (inGreen) {
+                const add = Math.min(state.maxFuel - state.fuel, 15);
+                const cost = Math.round(add * 9000);
+                if (state.money >= cost) {
+                    state.money -= cost;
+                    state.fuel += add;
+                    state.timeLeft -= 10;
+                    mg.resultMsg = `Sempurna! +${add.toFixed(1)}L BBM hemat biaya (-10 Mnt).`;
+                    audio.playSFX('success');
+                } else {
+                    mg.resultMsg = 'Presisi tepat, namun saldo tidak mencukupi.';
+                    audio.playSFX('error');
+                }
+            } else {
+                state.timeLeft -= 25;
+                mg.resultMsg = 'Meleset! Antrean nozel tertahan (-25 Mnt).';
+                audio.playSFX('error');
+            }
+        } else {
+            if (inGreen) {
+                state.timeLeft -= 5;
+                mg.resultMsg = 'Tap e-Toll kilat! Melaju mulus (-5 Mnt).';
+                audio.playSFX('etoll');
+            } else {
+                state.timeLeft -= 25;
+                state.money = Math.max(0, state.money - 10000);
+                mg.resultMsg = 'Kartu gagal terbaca, harus tap ulang (-25 Mnt, -Rp 10rb).';
+                audio.playSFX('error');
+            }
+        }
+    }
+
+    function finishJourney(win, reason, failType = 'traffic') {
+        audio.setEngineState(false, 0, 'tol');
+        const olehCount = state.packedItems.filter(i => i.id === 'oleholeh').length;
+        const timeBonus = win ? Math.max(0, Math.round(state.timeLeft)) * 10 : 0;
+        const olehBonus = win ? olehCount * 500 : 0;
+        const econBonus = Math.round((state.money / 10000) * 12 + state.fuel * 15);
+        const healthBonus = (win && state.stamina >= 45) ? 1000 : 0;
+        const totalScore = Math.max(0, timeBonus + olehBonus + econBonus + healthBonus);
+
+        let rank = 'B';
+        let rankTitle = 'Pejuang Arus Mudik';
+        if (win) {
+            if (state.timeLeft >= 180 && olehCount >= 2) {
+                rank = 'S';
+                rankTitle = 'Maestro Jalur Pantura';
+            } else if (state.timeLeft >= 60) {
+                rank = 'A';
+                rankTitle = 'Kapten Mudik Andal';
+            } else {
+                rank = 'B';
+                rankTitle = 'Pejuang Arus Mudik';
+            }
+        }
+
+        state.ending = {
+            win,
+            failType,
+            reason,
+            score: totalScore,
+            rank,
+            rankTitle,
+            breakdown: [
+                { label: 'Ketepatan Waktu Takbiran', val: `+${timeBonus.toLocaleString('id-ID')}` },
+                { label: `Oleh-Oleh Utuh (${olehCount} Dus)`, val: `+${olehBonus.toLocaleString('id-ID')}` },
+                { label: 'Efisiensi Saldo & Sisa BBM', val: `+${econBonus.toLocaleString('id-ID')}` },
+                { label: 'Kondisi Stamina Pengemudi', val: `+${healthBonus.toLocaleString('id-ID')}` }
+            ]
+        };
+
+        state.fireworks = [
+            { x: 0.35, y: 0.25, age: 0.1, color: '#FFD166' },
+            { x: 0.55, y: 0.18, age: 0.5, color: '#FF7B54' },
+            { x: 0.82, y: 0.28, age: 0.9, color: '#70E000' }
+        ];
+
+        state.screen = 'ENDING';
+        if (win) {
+            audio.playSFX('bedug');
+            audio.startBGM('win');
+        } else {
+            audio.playSFX('bump');
+            audio.startBGM('lose');
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 8. SIMULATION UPDATE LOOP
+    // ------------------------------------------------------------------------
+    function update(dt) {
+        state.animTime += dt;
+
+        if (state.screen === 'LOADING') return;
+
+        if (state.screen === 'TITLE') {
+            state.bgScroll += dt * 45;
+            audio.setEngineState(false, 0, 'tol');
+            return;
+        }
+
+        if (state.screen === 'ENDING') {
+            for (const fw of state.fireworks) {
+                fw.age += dt * 0.85;
+                if (fw.age > 1.35) {
+                    fw.age = 0;
+                    fw.x = 0.25 + Math.random() * 0.65;
+                    fw.y = 0.14 + Math.random() * 0.25;
+                }
+            }
+            return;
+        }
+
+        if (state.screen === 'MINIGAME') {
+            audio.setEngineState(false, 0, 'tol');
+            const mg = state.miniGame;
+            if (mg.resolved) return;
+
+            const diff = DIFFICULTIES[state.difficulty];
+            if (mg.type === 'timing_fuel' || mg.type === 'timing_toll') {
+                mg.cursor += mg.dir * dt * (0.95 * diff.obstacleSpeed);
+                if (mg.cursor >= 1) { mg.cursor = 1; mg.dir = -1; }
+                if (mg.cursor <= 0) { mg.cursor = 0; mg.dir = 1; }
+            } else if (mg.type === 'dodge') {
+                mg.timer -= dt;
+                const fallSpeed = 0.68 * diff.obstacleSpeed;
+                const hazardTypes = ['cone', 'pothole', 'truck'];
+                for (const ob of mg.obstacles) {
+                    ob.y += dt * fallSpeed;
+                    if (ob.y > 0.74 && ob.y < 0.88 && ob.lane === mg.lane) {
+                        ob.y = -0.35 - Math.random() * 0.4;
+                        ob.lane = Math.floor(Math.random() * 3);
+                        ob.kind = hazardTypes[Math.floor(Math.random() * hazardTypes.length)];
+                        mg.hits++;
+                        state.stamina = Math.max(5, state.stamina - 8);
+                        state.timeLeft -= 10;
+                        audio.playSFX('bump');
+                    } else if (ob.y > 1.05) {
+                        ob.y = -0.2 - Math.random() * 0.4;
+                        ob.lane = Math.floor(Math.random() * 3);
+                        ob.kind = hazardTypes[Math.floor(Math.random() * hazardTypes.length)];
+                    }
+                }
+                if (mg.timer <= 0) {
+                    mg.resolved = true;
+                    mg.resultMsg = mg.hits === 0
+                        ? 'Hebat! Semua rintangan terhindari tanpa lecet.'
+                        : `Terkena ${mg.hits} rintangan (-${mg.hits * 10} Mnt & Stamina berkurang).`;
+                    if (mg.hits === 0) audio.playSFX('success');
+                }
+            }
+            return;
+        }
+
+        if (state.screen !== 'CRUISING') {
+            audio.setEngineState(false, 0, state.currentRoute);
+            return;
+        }
+
+        // Active Cruising Simulation (1 real sec = 16 game minutes)
+        const stage = state.stages[state.currentStageIdx];
+        const route = ROUTE_TYPES[state.currentRoute];
+        const diff = DIFFICULTIES[state.difficulty];
+        const speedMult = state.speedMode === 'fast' ? 1.28 : 1.0;
+
+        audio.setEngineState(true, speedMult, state.currentRoute);
+        state.roadScroll += dt * route.speed * speedMult * 2.2;
+
+        const gameMinutesElapsed = dt * 16;
+        const gameHoursElapsed = gameMinutesElapsed / 60;
+        state.timeLeft -= gameMinutesElapsed;
+
+        if (state.caffeineCrashTimer > 0) {
+            state.caffeineCrashTimer = Math.max(0, state.caffeineCrashTimer - gameMinutesElapsed);
+        }
+
+        const totalDist = stage.dist * route.distMult;
+        const effectiveSpeed = route.speed * speedMult * (state.stamina < 25 ? 0.82 : 1.0);
+        const kmCovered = effectiveSpeed * gameHoursElapsed;
+        state.stageProgress += kmCovered / totalDist;
+
+        // Fuel consumption (+2% per 10kg cargo)
+        const totalKg = state.packedItems.reduce((a, b) => a + b.weight, 0);
+        const weightPenalty = 1 + (totalKg / 10) * 0.02;
+        const fastFuelPenalty = state.speedMode === 'fast' ? 1.25 : 1.0;
+        const litersUsed = (kmCovered / route.kmPerLiter) * weightPenalty * fastFuelPenalty;
+        state.fuel = Math.max(0, state.fuel - litersUsed);
+
+        // Stamina drain
+        const clockH = getCurrentClockHour();
+        const isNightOrRain = (clockH >= 19 || clockH < 5) || stage.weather.includes('Hujan');
+        const envStaminaMult = isNightOrRain ? 1.35 : 1.0;
+        const fastStaminaMult = state.speedMode === 'fast' ? 1.2 : 1.0;
+        const crashMult = (state.caffeineCrashTimer > 0 && state.caffeineCrashTimer <= 60) ? 1.6 : 1.0;
+        state.stamina = Math.max(0, state.stamina - (route.staminaDrain * gameHoursElapsed * diff.staminaMult * envStaminaMult * fastStaminaMult * crashMult));
+
+        if (state.fuel / state.maxFuel < 0.16 || state.stamina < 20) {
+            audio.playSFX('warn');
+        }
+
+        // Check Failure Conditions
+        if (state.timeLeft <= 0) {
+            finishJourney(false, `Malam takbiran (19.00 WIB) tiba saat Anda masih menuju ${stage.city}.`, 'traffic');
+            return;
+        }
+        if (state.stamina <= 0) {
+            finishJourney(false, 'Pengemudi mengalami microsleep dan dievakuasi ke posko kesehatan mudik.', 'fatigue');
+            return;
+        }
+        if (state.fuel <= 0) {
+            const jerikenIdx = state.packedItems.findIndex(i => i.id === 'jeriken');
+            if (jerikenIdx !== -1) {
+                removePackedItemByIndex(jerikenIdx);
+                state.fuel = 10;
+                audio.playSFX('success');
+                showToast('Tangki kosong! Otomatis menuang Jeriken cadangan (+10L).');
+            } else if (state.money >= 100000) {
+                state.money -= 100000;
+                state.fuel = 6;
+                state.timeLeft -= 55;
+                audio.playSFX('error');
+                showToast('BBM habis! Beli bensin eceran darurat (-Rp 100rb, -55 Mnt).');
+            } else {
+                finishJourney(false, 'Mobil mogok kehabisan BBM di bahu jalan tanpa cadangan maupun saldo.', 'fuel');
+                return;
+            }
+        }
+
+        // Check Random Road Event Trigger
+        if (state.eventsTriggeredInStage < 1 && state.stageProgress >= state.nextEventAt && state.stageProgress < 0.88) {
+            state.eventsTriggeredInStage++;
+            if (Math.random() <= diff.eventProb) {
+                triggerRandomRoadEvent();
+                return;
+            }
+        }
+
+        // Check Stage Completion
+        if (state.stageProgress >= 1.0) {
+            state.stageProgress = 0;
+            state.currentStageIdx++;
+            if (state.currentStageIdx >= state.stages.length) {
+                finishJourney(true, `Tiba selamat di ${stage.city} dengan sisa waktu ${formatDuration(state.timeLeft)}!`);
+            } else {
+                audio.playSFX('success');
+                showToast(`Melewati ${stage.city}! Pilih jalur berikutnya.`);
+                state.screen = 'JUNCTION';
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 9. HYBRID RENDERING HELPERS (SPRITES + PROCEDURAL VECTOR FALLBACKS)
+    // ------------------------------------------------------------------------
+    function roundRect(ctx, x, y, w, h, r, fill, stroke, lineWidth = 2) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        if (fill) {
+            ctx.fillStyle = fill;
+            ctx.fill();
+        }
+        if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lineWidth;
+            ctx.stroke();
+        }
+    }
+
+    function drawButton(id, x, y, w, h, text, subtext, bg, fg, border, onClick, disabled = false) {
+        const finalBg = disabled ? '#D8D2C3' : bg;
+        const finalFg = disabled ? '#8A8578' : fg;
+        const finalBorder = disabled ? '#B5AFA0' : border;
+
+        if (!disabled) {
+            roundRect(ctx, x, y + 3.5, w, h, 12, 'rgba(19, 43, 36, 0.25)', null);
+        }
+        roundRect(ctx, x, y, w, h, 12, finalBg, finalBorder, 2.2);
+
+        if (!disabled) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(x + 2, y + 2, w - 4, h * 0.42, [10, 10, 4, 4]);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.fillStyle = finalFg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (subtext) {
+            ctx.font = '800 13.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(text, x + w / 2, y + h * 0.37, w - 16);
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            ctx.globalAlpha = 0.9;
+            ctx.fillText(subtext, x + w / 2, y + h * 0.72, w - 16);
+            ctx.globalAlpha = 1.0;
+        } else {
+            ctx.font = '800 13.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(text, x + w / 2, y + h / 2, w - 16);
+        }
+
+        if (!disabled && onClick) {
+            registerHitbox(id, x, y, w, h, onClick);
+        }
+    }
+
+    // Luggage Item Renderer (Uses item_*.png sprite or vector fallback)
+    function drawItemVisual(id, x, y, w, h) {
+        const cat = CATALOG_ITEMS.find(c => c.id === id);
+        const spriteKey = cat ? cat.spriteKey : `item_${id}`;
+
+        drawSpriteOrFallback(spriteKey, x, y, w, h, () => {
+            ctx.save();
+            ctx.translate(x, y);
+            const cx = w / 2;
+            const cy = h / 2;
+            const s = Math.min(w, h);
+
+            if (id === 'koper') {
+                const kw = w * 0.74;
+                const kh = h * 0.72;
+                const kx = cx - kw / 2;
+                const ky = cy - kh / 2 + 2;
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(cx - kw * 0.22, ky - 7, kw * 0.44, 7);
+                roundRect(ctx, kx, ky, kw, kh, 6, '#D96B43', PALETTE.forestDark, 2);
+                roundRect(ctx, kx + 3, ky + 3, kw * 0.45, kh - 6, 4, '#E8855E', null);
+                ctx.fillStyle = PALETTE.gold;
+                ctx.fillRect(kx + kw * 0.22, ky, 4, kh);
+                ctx.fillRect(kx + kw * 0.72, ky, 4, kh);
+            } else if (id === 'oleholeh') {
+                const bw = w * 0.78;
+                const bh = h * 0.68;
+                const bx = cx - bw / 2;
+                const by = cy - bh / 2;
+                roundRect(ctx, bx, by, bw, bh, 4, '#DDA458', PALETTE.forestDark, 2);
+                ctx.fillStyle = '#EBC07E';
+                ctx.fillRect(bx + 2, by + 2, bw - 4, bh * 0.35);
+                ctx.fillStyle = '#FFFDF7';
+                ctx.fillRect(cx - 3, by, 6, bh);
+                ctx.fillStyle = '#4C9A5A';
+                ctx.beginPath();
+                ctx.moveTo(bx + bw - 10, by + bh - 12);
+                ctx.lineTo(bx + bw - 5, by + bh - 7);
+                ctx.lineTo(bx + bw - 10, by + bh - 2);
+                ctx.lineTo(bx + bw - 15, by + bh - 7);
+                ctx.closePath();
+                ctx.fill();
+            } else if (id === 'cooler') {
+                const cw = w * 0.78;
+                const ch = h * 0.66;
+                const cx0 = cx - cw / 2;
+                const cy0 = cy - ch / 2;
+                roundRect(ctx, cx0, cy0, cw, ch, 5, '#3E82AB', PALETTE.forestDark, 2);
+                roundRect(ctx, cx0 - 1, cy0 - 1, cw + 2, ch * 0.34, 4, '#F6F2E6', PALETTE.forestDark, 1.8);
+                ctx.fillStyle = PALETTE.gold;
+                ctx.fillRect(cx - 4, cy0 + ch * 0.26, 8, 6);
+            } else if (id === 'jeriken') {
+                const jw = w * 0.68;
+                const jh = h * 0.76;
+                const jx = cx - jw / 2;
+                const jy = cy - jh / 2 + 2;
+                ctx.fillStyle = PALETTE.gold;
+                ctx.fillRect(jx + jw * 0.65, jy - 6, 5, 7);
+                roundRect(ctx, jx, jy, jw, jh, 5, '#C94444', PALETTE.forestDark, 2);
+                ctx.strokeStyle = '#962828';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(jx + 5, jy + 8);
+                ctx.lineTo(jx + jw - 5, jy + jh - 6);
+                ctx.moveTo(jx + jw - 5, jy + 8);
+                ctx.lineTo(jx + 5, jy + jh - 6);
+                ctx.stroke();
+            } else if (id === 'toolkit') {
+                const tw = s * 0.74;
+                const th = s * 0.58;
+                const tx = cx - tw / 2;
+                const ty = cy - th / 2 + 2;
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.lineWidth = 2.2;
+                ctx.strokeRect(cx - 6, ty - 5, 12, 5);
+                roundRect(ctx, tx, ty, tw, th, 4, '#4F5B66', PALETTE.forestDark, 2);
+                ctx.fillStyle = PALETTE.sunset;
+                ctx.fillRect(tx + 2, ty + 2, tw - 4, th * 0.35);
+                ctx.fillStyle = PALETTE.gold;
+                ctx.fillRect(cx - 3, ty + th * 0.3, 6, 5);
+            } else if (id === 'kopi') {
+                const cw = s * 0.44;
+                const ch = s * 0.62;
+                const kx = cx - cw / 2;
+                const ky = cy - ch / 2 + 3;
+                ctx.fillStyle = '#FFFDF7';
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(kx, ky);
+                ctx.lineTo(kx + cw, ky);
+                ctx.lineTo(kx + cw * 0.85, ky + ch);
+                ctx.lineTo(kx + cw * 0.15, ky + ch);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#7A5236';
+                ctx.fillRect(kx + 2, ky + ch * 0.32, cw - 4, ch * 0.36);
+                roundRect(ctx, kx - 2, ky - 4, cw + 4, 5, 2, PALETTE.forestDark, null);
+            }
+            ctx.restore();
+        });
+    }
+
+    // Side-Profile Family MPV (Uses car_side_cruising.png or detailed vector fallback)
+    function drawFamilyMPV(x, y, scale, hasRoofLuggage, headlightsOn, hazardBlink, wheelSpin = 0) {
+        const spriteW = 165 * scale;
+        const spriteH = 92 * scale;
+
+        // Ground contact shadow & headlight cone even when PNG sprite is active
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = 'rgba(15, 32, 26, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(0, 27, 74, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (wheelSpin > 0) {
+            const puffPhase = (state.animTime * 3) % 1;
+            ctx.fillStyle = `rgba(235, 240, 238, ${0.42 * (1 - puffPhase)})`;
+            ctx.beginPath();
+            ctx.arc(-68 - puffPhase * 26, 18 - puffPhase * 8, 4 + puffPhase * 7, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        if (headlightsOn) {
+            const grad = ctx.createLinearGradient(64, 4, 195, 18);
+            grad.addColorStop(0, 'rgba(255, 242, 178, 0.58)');
+            grad.addColorStop(1, 'rgba(255, 242, 178, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(64, 2);
+            ctx.lineTo(195, -18);
+            ctx.lineTo(195, 30);
+            ctx.lineTo(64, 14);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+
+        const bobY = wheelSpin > 0 ? Math.sin(state.animTime * 18) * 1.1 : 0;
+
+        drawSpriteOrFallback(
+            'car_side_cruising',
+            x - spriteW / 2,
+            y - spriteH * 0.65 + bobY,
+            spriteW,
+            spriteH,
+            () => {
+                ctx.save();
+                ctx.translate(x, y + bobY);
+                ctx.scale(scale, scale);
+
+                if (hasRoofLuggage) {
+                    ctx.strokeStyle = PALETTE.forestDark;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(-36, -30);
+                    ctx.lineTo(-32, -35);
+                    ctx.lineTo(14, -35);
+                    ctx.lineTo(18, -30);
+                    ctx.stroke();
+
+                    roundRect(ctx, -31, -48, 24, 13, 3, '#D96B43', PALETTE.forestDark, 1.8);
+                    ctx.fillStyle = PALETTE.gold;
+                    ctx.fillRect(-24, -48, 3, 13);
+                    ctx.fillRect(-15, -48, 3, 13);
+
+                    roundRect(ctx, -5, -45, 21, 10, 2.5, PALETTE.gold, PALETTE.forestDark, 1.8);
+                    ctx.fillStyle = PALETTE.forest;
+                    ctx.fillRect(4, -45, 3, 10);
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(-63, 16);
+                ctx.lineTo(-61, -12);
+                ctx.quadraticCurveTo(-58, -29, -38, -30);
+                ctx.lineTo(15, -30);
+                ctx.quadraticCurveTo(28, -29, 44, -10);
+                ctx.lineTo(63, -4);
+                ctx.quadraticCurveTo(69, 0, 68, 16);
+                ctx.closePath();
+                ctx.fillStyle = PALETTE.carBody;
+                ctx.fill();
+
+                ctx.save();
+                ctx.clip();
+                ctx.fillStyle = PALETTE.carHighlight;
+                ctx.fillRect(-65, -31, 135, 11);
+                ctx.fillStyle = PALETTE.carTrim;
+                ctx.fillRect(-65, 5, 136, 13);
+                ctx.strokeStyle = PALETTE.carShadow;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(-58, 4);
+                ctx.lineTo(64, 4);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.beginPath();
+                ctx.moveTo(-63, 16);
+                ctx.lineTo(-61, -12);
+                ctx.quadraticCurveTo(-58, -29, -38, -30);
+                ctx.lineTo(15, -30);
+                ctx.quadraticCurveTo(28, -29, 44, -10);
+                ctx.lineTo(63, -4);
+                ctx.quadraticCurveTo(69, 0, 68, 16);
+                ctx.closePath();
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.stroke();
+
+                ctx.fillStyle = '#24424D';
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.lineWidth = 1.6;
+
+                ctx.beginPath();
+                ctx.moveTo(-52, -10);
+                ctx.lineTo(-49, -24);
+                ctx.lineTo(-31, -24);
+                ctx.lineTo(-31, -10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(-26, -10);
+                ctx.lineTo(-26, -24);
+                ctx.lineTo(13, -24);
+                ctx.lineTo(31, -10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = PALETTE.forestDark;
+                ctx.fillRect(-6, -24, 3.5, 14);
+                roundRect(ctx, 22, -11, 8, 6, 2.5, PALETTE.carHighlight, PALETTE.forestDark, 1.6);
+                ctx.fillStyle = PALETTE.forestDark;
+                ctx.fillRect(-16, -4, 7, 2.5);
+                ctx.fillRect(6, -4, 7, 2.5);
+
+                roundRect(ctx, 59, -2, 8, 7, 2, headlightsOn ? '#FFF6B3' : PALETTE.gold, PALETTE.forestDark, 1.5);
+                const blinkOn = !hazardBlink || Math.floor(state.animTime * 4) % 2 === 0;
+                roundRect(ctx, -63, -4, 6, 9, 2, blinkOn ? '#E64848' : '#7A2222', PALETTE.forestDark, 1.5);
+
+                roundRect(ctx, 61, 8, 9, 8, 3, '#2B3834', PALETTE.forestDark, 1.5);
+                roundRect(ctx, -65, 8, 8, 8, 3, '#2B3834', PALETTE.forestDark, 1.5);
+
+                for (const wx of [-38, 40]) {
+                    ctx.beginPath();
+                    ctx.arc(wx, 18, 15, Math.PI, 0);
+                    ctx.fillStyle = '#16211E';
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(wx, 18, 12.5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#22292B';
+                    ctx.fill();
+
+                    ctx.save();
+                    ctx.translate(wx, 18);
+                    ctx.rotate(wheelSpin);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+                    ctx.fillStyle = '#DCE4E1';
+                    ctx.fill();
+                    ctx.strokeStyle = PALETTE.forestDark;
+                    ctx.lineWidth = 1.4;
+                    for (let sp = 0; sp < 5; sp++) {
+                        const ang = (sp / 5) * Math.PI * 2;
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(Math.cos(ang) * 6.5, Math.sin(ang) * 6.5);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+        );
+    }
+
+    // Front Three-Quarter MPV for Vector Title Emblem Fallback
+    function drawFrontThreeQuarterMPV(ctx, cx, cy, scale) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+
+        roundRect(ctx, -20, -45, 18, 10, 2.5, '#D96B43', PALETTE.forestDark, 1.8);
+        roundRect(ctx, -1, -47, 17, 12, 2.5, '#3E82AB', PALETTE.forestDark, 1.8);
+        roundRect(ctx, 14, -43, 13, 8, 2, PALETTE.gold, PALETTE.forestDark, 1.8);
+        ctx.strokeStyle = PALETTE.forestDark;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-24, -33);
+        ctx.lineTo(28, -33);
+        ctx.stroke();
+
+        roundRect(ctx, -35, 10, 12, 18, 4, '#1D2426', PALETTE.forestDark, 1.8);
+        roundRect(ctx, 23, 10, 12, 18, 4, '#1D2426', PALETTE.forestDark, 1.8);
+
+        ctx.beginPath();
+        ctx.moveTo(-28, -10);
+        ctx.lineTo(-22, -31);
+        ctx.lineTo(22, -31);
+        ctx.lineTo(28, -10);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.carHighlight;
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = PALETTE.forestDark;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-23, -12);
+        ctx.lineTo(-18, -27);
+        ctx.lineTo(18, -27);
+        ctx.lineTo(23, -12);
+        ctx.closePath();
+        ctx.fillStyle = '#25434E';
+        ctx.fill();
+        ctx.stroke();
+
+        roundRect(ctx, -34, -10, 68, 26, 8, PALETTE.carTrim, PALETTE.forestDark, 2.2);
+        roundRect(ctx, -24, -9, 48, 10, 4, PALETTE.carBody, null);
+        roundRect(ctx, -15, -2, 30, 11, 3, '#E8EFEA', PALETTE.forestDark, 1.8);
+        roundRect(ctx, -31, -2, 13, 7, 2.5, '#FFF5B8', PALETTE.forestDark, 1.6);
+        roundRect(ctx, 18, -2, 13, 7, 2.5, '#FFF5B8', PALETTE.forestDark, 1.6);
+        roundRect(ctx, -10, 11, 20, 5, 1.5, '#FFFDF7', PALETTE.forestDark, 1.2);
+
+        ctx.restore();
+    }
+
+    // Title Logo (Uses logo_title.png or custom emblem fallback)
+    function drawTitleEmblemLogo(ctx, cx, topY, maxW, maxH) {
+        const boxW = Math.min(360, maxW);
+        const boxH = Math.min(230, maxH);
+
+        drawSpriteOrFallback('logo_title', cx - boxW / 2, topY, boxW, boxH, () => {
+            ctx.save();
+            const scale = Math.min(1, maxW / 430, maxH / 205);
+            ctx.translate(cx, topY + 24 * scale);
+            ctx.scale(scale, scale);
+
+            ctx.beginPath();
+            ctx.arc(0, 74, 96, Math.PI, 0);
+            ctx.lineTo(96, 128);
+            ctx.lineTo(-96, 128);
+            ctx.closePath();
+
+            const medGrad = ctx.createLinearGradient(0, -22, 0, 110);
+            medGrad.addColorStop(0, '#5A2A3A');
+            medGrad.addColorStop(0.55, '#C96240');
+            medGrad.addColorStop(1, '#F2B463');
+            ctx.fillStyle = medGrad;
+            ctx.fill();
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = PALETTE.gold;
+            ctx.stroke();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 74, 93, Math.PI, 0);
+            ctx.lineTo(93, 124);
+            ctx.lineTo(-93, 124);
+            ctx.closePath();
+            ctx.clip();
+
+            ctx.fillStyle = '#FFF3C4';
+            ctx.beginPath();
+            ctx.arc(-48, 22, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#7E3C3C';
+            ctx.beginPath();
+            ctx.arc(-42, 18, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#7C3B36';
+            ctx.fillRect(36, 42, 34, 24);
+            ctx.beginPath();
+            ctx.arc(53, 42, 14, Math.PI, 0);
+            ctx.fill();
+            ctx.fillRect(52, 23, 2, 6);
+            ctx.fillRect(28, 24, 5, 42);
+            ctx.fillRect(73, 24, 5, 42);
+
+            ctx.fillStyle = '#2B3A3E';
+            ctx.beginPath();
+            ctx.moveTo(-22, 64);
+            ctx.lineTo(22, 64);
+            ctx.lineTo(86, 118);
+            ctx.lineTo(-86, 118);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = PALETTE.cream;
+            ctx.fillRect(-2, 68, 4, 10);
+            ctx.fillRect(-3, 84, 6, 14);
+
+            drawFrontThreeQuarterMPV(ctx, 0, 74, 0.92);
+            ctx.restore();
+
+            roundRect(ctx, -182, 92, 364, 96, 18, PALETTE.forestDark, PALETTE.gold, 3.5);
+            roundRect(ctx, -176, 98, 352, 84, 14, PALETTE.forest, PALETTE.sunset, 2);
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = PALETTE.forestDark;
+            ctx.strokeText('MUDIK PANTURA', 0, 126);
+
+            const textGrad = ctx.createLinearGradient(0, 108, 0, 142);
+            textGrad.addColorStop(0, '#FFFDF7');
+            textGrad.addColorStop(1, PALETTE.gold);
+            ctx.fillStyle = textGrad;
+            ctx.fillText('MUDIK PANTURA', 0, 126);
+
+            roundRect(ctx, -144, 150, 288, 28, 7, PALETTE.cream, PALETTE.gold, 2);
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.font = '800 13.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('Manajemen Jalur & Bagasi', 0, 164);
+
+            ctx.restore();
+        });
+    }
+
+    // 3-Layer Parallax Road Renderer (Uses bg_<route>_far/mid/road.png or vector parallax)
+    function drawScenicRoad(x, y, w, h, routeType, clockHour, weather, scrollVal) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+
+        const routePrefix = routeType === 'tol' ? 'bg_tol' : (routeType === 'pantura' ? 'bg_pantura' : 'bg_alt');
+        const hasFar = assets.has(`${routePrefix}_far`);
+        const hasMid = assets.has(`${routePrefix}_mid`);
+        const hasRoad = assets.has(`${routePrefix}_road`);
+
+        if (hasFar && hasMid && hasRoad) {
+            // 3-Layer Sprite Parallax Scrolling
+            const farH = h * 0.42;
+            const midH = h * 0.36;
+            const roadH = h * 0.32;
+
+            drawSpriteOrFallback(`${routePrefix}_far`, x, y, w, farH, null, { tileX: true, scroll: scrollVal * 0.18 });
+            drawSpriteOrFallback(`${routePrefix}_mid`, x, y + h * 0.34, w, midH, null, { tileX: true, scroll: scrollVal * 0.75 });
+            drawSpriteOrFallback(`${routePrefix}_road`, x, y + h * 0.68, w, roadH, null, { tileX: true, scroll: scrollVal * 2.1 });
+
+            // Dynamic Time-of-Day / Weather Atmospheric Tint over sprites
+            if (weather && weather.includes('Hujan')) {
+                ctx.fillStyle = 'rgba(35, 52, 68, 0.34)';
+                ctx.fillRect(x, y, w, h);
+            } else if (clockHour >= 17 && clockHour < 19.5) {
+                ctx.fillStyle = 'rgba(217, 120, 72, 0.24)';
+                ctx.fillRect(x, y, w, h);
+            } else if (clockHour >= 19.5 || clockHour < 5) {
+                ctx.fillStyle = 'rgba(14, 26, 46, 0.48)';
+                ctx.fillRect(x, y, w, h);
+            }
+        } else {
+            // Procedural Vector Parallax Fallback
+            const skyH = h * 0.65;
+            const skyGrad = ctx.createLinearGradient(0, y, 0, y + skyH);
+            if (weather && weather.includes('Hujan')) {
+                skyGrad.addColorStop(0, '#364654');
+                skyGrad.addColorStop(1, '#687B8A');
+            } else if (clockHour >= 17 && clockHour < 19.5) {
+                skyGrad.addColorStop(0, '#26294A');
+                skyGrad.addColorStop(0.55, '#BA5844');
+                skyGrad.addColorStop(1, '#F3B266');
+            } else if (clockHour >= 19.5 || clockHour < 5) {
+                skyGrad.addColorStop(0, '#0E1A2E');
+                skyGrad.addColorStop(1, '#203857');
+            } else {
+                skyGrad.addColorStop(0, '#5599C2');
+                skyGrad.addColorStop(1, '#BCE2F5');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(x, y, w, skyH);
+
+            if ((clockHour >= 18.5 || clockHour < 5) && !(weather && weather.includes('Hujan'))) {
+                ctx.fillStyle = '#FFF9D6';
+                for (let s = 0; s < 18; s++) {
+                    const sx = x + ((s * 73) % w);
+                    const sy = y + 12 + ((s * 31) % (skyH * 0.55));
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, (s % 2 === 0) ? 1.5 : 1.0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            if (clockHour >= 17.5 || clockHour < 5.5) {
+                ctx.fillStyle = '#FFF5CC';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.84, y + skyH * 0.28, 17, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = (clockHour >= 17 && clockHour < 19.5) ? '#553848' : '#13233B';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.84 + 6, y + skyH * 0.28 - 4, 15, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#FFE484';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.82, y + skyH * 0.25, 19, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const mShift = (scrollVal * 0.14) % 360;
+            ctx.fillStyle = (clockHour >= 18 || clockHour < 5) ? '#152634' : '#467364';
+            ctx.beginPath();
+            ctx.moveTo(x - 60, y + skyH);
+            for (let mx = -360; mx < w + 360; mx += 180) {
+                ctx.lineTo(x + mx - mShift + 90, y + skyH - 52);
+                ctx.lineTo(x + mx - mShift + 180, y + skyH - 14);
+            }
+            ctx.lineTo(x + w + 60, y + skyH);
+            ctx.fill();
+
+            const mosqueX = x + ((440 - (scrollVal * 0.24) % 520));
+            ctx.fillStyle = (clockHour >= 18 || clockHour < 5) ? '#0F1C26' : '#295244';
+            ctx.fillRect(mosqueX, y + skyH - 24, 38, 24);
+            ctx.beginPath();
+            ctx.arc(mosqueX + 19, y + skyH - 24, 15, Math.PI, 0);
+            ctx.fill();
+            ctx.fillRect(mosqueX + 18, y + skyH - 44, 2, 7);
+            ctx.fillRect(mosqueX - 7, y + skyH - 40, 4.5, 40);
+            ctx.fillRect(mosqueX + 40.5, y + skyH - 40, 4.5, 40);
+
+            const groundY = y + skyH;
+            ctx.fillStyle = routeType === 'alternatif' ? '#7AA84B' : '#568049';
+            ctx.fillRect(x, groundY, w, h - skyH);
+
+            const fgShift = (scrollVal * 0.95) % 180;
+            for (let px = -180; px < w + 180; px += 180) {
+                const itemX = x + px - fgShift;
+                if (routeType === 'tol') {
+                    ctx.fillStyle = '#7E8E99';
+                    ctx.fillRect(itemX + 20, groundY - 40, 3.5, 44);
+                    ctx.fillRect(itemX + 20, groundY - 40, 14, 3.5);
+                } else if (routeType === 'pantura') {
+                    roundRect(ctx, itemX + 12, groundY - 28, 42, 30, 3, PALETTE.cream, PALETTE.forestDark, 1.6);
+                    ctx.fillStyle = PALETTE.sunset;
+                    ctx.fillRect(itemX + 12, groundY - 14, 42, 16);
+                    roundRect(ctx, itemX + 8, groundY - 32, 50, 8, 3, PALETTE.forest, PALETTE.forestDark, 1.5);
+                } else {
+                    ctx.fillStyle = '#5C4033';
+                    ctx.fillRect(itemX + 24, groundY - 22, 5, 24);
+                    ctx.fillStyle = '#2E6E3E';
+                    ctx.beginPath();
+                    ctx.arc(itemX + 26, groundY - 28, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            const roadY = y + h * 0.71;
+            const roadH = h * 0.29;
+            ctx.fillStyle = routeType === 'alternatif' ? '#52575C' : PALETTE.asphalt;
+            ctx.fillRect(x, roadY, w, roadH);
+            ctx.fillStyle = routeType === 'tol' ? '#E5B45B' : '#CBD4DC';
+            ctx.fillRect(x, roadY + 2, w, 2.5);
+
+            const lineShift = (scrollVal * 2.3) % 64;
+            ctx.fillStyle = PALETTE.cream;
+            for (let lx = -64; lx < w + 64; lx += 64) {
+                ctx.fillRect(x + lx - lineShift, roadY + roadH * 0.48, 32, 4);
+            }
+        }
+
+        // Rain particles overlay
+        if (weather && weather.includes('Hujan')) {
+            ctx.strokeStyle = 'rgba(220, 238, 252, 0.52)';
+            ctx.lineWidth = 1.6;
+            for (let i = 0; i < 32; i++) {
+                const rx = x + ((i * 41 + state.animTime * 240) % w);
+                const ry = y + ((i * 59 + state.animTime * 520) % h);
+                ctx.beginPath();
+                ctx.moveTo(rx, ry);
+                ctx.lineTo(rx - 7, ry + 16);
+                ctx.stroke();
+            }
+        }
+
+        ctx.restore();
+    }
+
+    // ------------------------------------------------------------------------
+    // 10. SCREEN RENDERERS
+    // ------------------------------------------------------------------------
+    function renderLoadingScreen(w, h) {
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.fillRect(0, 0, w, h);
+
+        const pct = assets.total > 0 ? (assets.settledCount / assets.total) : 1;
+        const barW = Math.min(320, w - 60);
+        const barX = (w - barW) / 2;
+        const barY = h / 2;
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.textAlign = 'center';
+        ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('MEMUAT ASET MUDIK PANTURA...', w / 2, barY - 26);
+
+        roundRect(ctx, barX, barY, barW, 18, 9, '#23473C', PALETTE.gold, 2);
+        roundRect(ctx, barX + 3, barY + 3, (barW - 6) * pct, 12, 6, PALETTE.gold, null);
+
+        ctx.fillStyle = '#B8C9C3';
+        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Memeriksa folder assets/ (${assets.settledCount}/${assets.total})`, w / 2, barY + 38);
+    }
+
+    function renderTopHeader(w) {
+        const btnW = 38;
+        const pad = 12;
+
+        drawButton(
+            'btn_sound',
+            w - pad - btnW,
+            pad,
+            btnW,
+            34,
+            audio.muted ? '🔇' : '🔊',
+            null,
+            PALETTE.creamCard,
+            PALETTE.forest,
+            PALETTE.forest,
+            () => {
+                const m = audio.toggleMute();
+                showToast(m ? 'Suara dimatikan' : 'Suara aktif');
+            }
+        );
+
+        drawButton(
+            'btn_rules',
+            w - pad - btnW * 2 - 8,
+            pad,
+            84,
+            34,
+            '📖 Aturan',
+            null,
+            PALETTE.creamCard,
+            PALETTE.forest,
+            PALETTE.forest,
+            () => {
+                audio.playSFX('click');
+                state.showRules = !state.showRules;
+            }
+        );
+    }
+
+    // --- SCREEN 1: TITLE & OPENING DIORAMA ---
+    function renderTitleScreen(w, h) {
+        const topH = h * 0.56;
+        drawScenicRoad(0, 0, w, topH, 'tol', 18.2, 'Cerah', state.bgScroll);
+
+        // Asset Status Pill on Top-Left
+        const loaded = assets.loadedCount;
+        const total = assets.total;
+        const pillText = loaded > 0
+            ? `🖼️ Sprite: ${loaded}/${total} Aktif`
+            : `🎨 Mode Vektor (${loaded}/${total} PNG)`;
+        roundRect(ctx, 12, 12, 168, 32, 999, PALETTE.creamCard, PALETTE.forest, 1.8);
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'center';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(pillText, 96, 32);
+        registerHitbox('pill_assets', 12, 12, 168, 32, () => {
+            audio.playSFX('click');
+            state.ruleTab = 3;
+            state.showRules = true;
+        });
+
+        // Parked Family MPV with hazard lights
+        drawFamilyMPV(w * 0.5, topH * 0.84, Math.min(1.05, w / 560), true, true, true, 0);
+
+        // Title Logo (PNG Sprite or Custom Emblem Fallback)
+        drawTitleEmblemLogo(ctx, w / 2, Math.max(46, h * 0.055), w - 28, topH * 0.66);
+
+        // Bottom Panel for Difficulty & Start
+        const panelY = topH;
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, panelY, w, h - panelY);
+        ctx.fillStyle = PALETTE.forest;
+        ctx.fillRect(0, panelY, w, 4);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'center';
+        ctx.font = '800 14px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('PILIH TINGKAT KESULITAN PERJALANAN', w / 2, panelY + 26);
+
+        const diffKeys = ['easy', 'normal', 'hard'];
+        const gap = 10;
+        const cardW = Math.min(250, (w - 32 - gap * 2) / 3);
+        const totalCardsW = cardW * 3 + gap * 2;
+        const startX = (w - totalCardsW) / 2;
+        const cardY = panelY + 42;
+        const cardH = Math.min(122, (h - panelY) * 0.46);
+
+        diffKeys.forEach((key, idx) => {
+            const d = DIFFICULTIES[key];
+            const cx = startX + idx * (cardW + gap);
+            const selected = state.difficulty === key;
+
+            if (selected) {
+                roundRect(ctx, cx, cardY + 3, cardW, cardH, 14, 'rgba(19, 43, 36, 0.25)', null);
+            }
+            roundRect(
+                ctx, cx, cardY, cardW, cardH, 14,
+                selected ? PALETTE.forest : PALETTE.creamCard,
+                selected ? PALETTE.gold : PALETTE.forestLight,
+                selected ? 3 : 1.8
+            );
+
+            roundRect(ctx, cx + 10, cardY + 10, cardW - 20, 7, 3.5, d.color, null);
+
+            ctx.fillStyle = selected ? PALETTE.cream : PALETTE.forestDark;
+            ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(d.name, cx + cardW / 2, cardY + 36, cardW - 14);
+
+            ctx.fillStyle = selected ? PALETTE.gold : PALETTE.sunsetDark;
+            ctx.font = '700 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`${formatRp(d.money)} • ${d.hours} Jam`, cx + cardW / 2, cardY + 57, cardW - 14);
+
+            if (cardH > 92) {
+                ctx.fillStyle = selected ? '#D8E3DF' : PALETTE.inkMuted;
+                ctx.font = '500 10.5px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(d.desc, cx + cardW / 2, cardY + 82, cardW - 14);
+            }
+
+            registerHitbox(`diff_${key}`, cx, cardY, cardW, cardH, () => {
+                audio.init();
+                audio.resume();
+                audio.playSFX('click');
+                audio.startBGM('opening');
+                state.difficulty = key;
+            });
+        });
+
+        const ctaW = Math.min(350, w - 40);
+        const ctaH = 52;
+        const ctaX = (w - ctaW) / 2;
+        const ctaY = Math.min(h - ctaH - 16, cardY + cardH + 16);
+
+        drawButton(
+            'btn_start_prep',
+            ctaX, ctaY, ctaW, ctaH,
+            'MULAI PACKING & BERANGKAT →',
+            null,
+            PALETTE.sunset,
+            '#FFFDF7',
+            PALETTE.forestDark,
+            () => {
+                audio.init();
+                audio.resume();
+                audio.playSFX('horn');
+                audio.startBGM('opening');
+                startNewPreparation();
+            }
+        );
+    }
+
+    // --- SCREEN 2: STAGE 1 PREPARATION (LOADOUT & WEIGHT LIST) ---
+    function renderShopScreen(w, h) {
+        const pad = 16;
+        const { weight, cost } = getCartTotals();
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = PALETTE.forest;
+        ctx.fillRect(0, 0, w, 58);
+        ctx.fillStyle = PALETTE.cream;
+        ctx.textAlign = 'left';
+        ctx.font = '800 17px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('TAHAP 1: PILIH BEKAL & MUATAN', pad, 34);
+
+        const barY = 68;
+        roundRect(ctx, pad, barY, w - pad * 2, 54, 12, PALETTE.creamCard, PALETTE.forest, 2);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('SISA SALDO SETELAH BELANJA', pad + 14, barY + 19);
+        ctx.fillStyle = (state.money - cost) < 200000 ? PALETTE.danger : PALETTE.forest;
+        ctx.font = '800 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(formatRp(state.money - cost), pad + 14, barY + 40);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('BEBAN SUSPENSI (MAKS 60 KG)', w - pad - 14, barY + 19);
+        ctx.fillStyle = weight > 60 ? PALETTE.danger : PALETTE.sunsetDark;
+        ctx.font = '800 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${weight} / 60 kg (+${Math.round((weight / 10) * 2)}% BBM)`, w - pad - 14, barY + 40);
+
+        const listY = barY + 66;
+        const footerH = 72;
+        const availH = h - listY - footerH;
+        const cols = w >= 640 ? 2 : 1;
+        const rows = Math.ceil(CATALOG_ITEMS.length / cols);
+        const gap = 10;
+        const itemW = (w - pad * 2 - (cols - 1) * gap) / cols;
+        const itemH = Math.min(82, (availH - (rows - 1) * gap) / rows);
+
+        CATALOG_ITEMS.forEach((item, idx) => {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            const ix = pad + c * (itemW + gap);
+            const iy = listY + r * (itemH + gap);
+            const qty = state.cart[item.id] || 0;
+
+            roundRect(ctx, ix, iy, itemW, itemH, 12, PALETTE.creamCard, qty > 0 ? PALETTE.forest : '#CFC8B6', 2);
+
+            const iconBoxSize = Math.min(48, itemH - 14);
+            roundRect(ctx, ix + 10, iy + (itemH - iconBoxSize) / 2, iconBoxSize, iconBoxSize, 8, PALETTE.cream, '#D8D1BE', 1.2);
+            drawItemVisual(item.id, ix + 12, iy + (itemH - iconBoxSize) / 2 + 2, iconBoxSize - 4, iconBoxSize - 4);
+
+            const textX = ix + 18 + iconBoxSize;
+            ctx.textAlign = 'left';
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`${item.name} (${item.weight}kg • ${item.w}x${item.h})`, textX, iy + 22, itemW - 155);
+
+            ctx.fillStyle = PALETTE.sunsetDark;
+            ctx.font = '700 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(item.price === 0 ? 'Gratis (Wajib)' : formatRp(item.price), textX, iy + 40);
+
+            if (itemH >= 68) {
+                ctx.fillStyle = PALETTE.inkMuted;
+                ctx.font = '500 10.5px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(item.desc, textX, iy + 58, itemW - 150);
+            }
+
+            const ctrlX = ix + itemW - 86;
+            const ctrlY = iy + (itemH - 32) / 2;
+
+            if (item.mandatory) {
+                roundRect(ctx, ctrlX, ctrlY, 76, 32, 8, PALETTE.forest, null);
+                ctx.fillStyle = PALETTE.gold;
+                ctx.textAlign = 'center';
+                ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText('WAJIB (1)', ctrlX + 38, ctrlY + 20);
+            } else {
+                drawButton(`minus_${item.id}`, ctrlX - 6, ctrlY, 30, 32, '-', null, PALETTE.creamDark, PALETTE.forestDark, PALETTE.forest, () => {
+                    if (state.cart[item.id] > 0) {
+                        state.cart[item.id]--;
+                        audio.playSFX('click');
+                    }
+                }, qty <= 0);
+
+                ctx.fillStyle = PALETTE.forestDark;
+                ctx.textAlign = 'center';
+                ctx.font = '800 14px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(String(qty), ctrlX + 37, ctrlY + 21);
+
+                const canAdd = qty < item.maxQty && (weight + item.weight <= 60) && (cost + item.price <= state.money);
+                drawButton(`plus_${item.id}`, ctrlX + 50, ctrlY, 30, 32, '+', null, PALETTE.gold, PALETTE.forestDark, PALETTE.forest, () => {
+                    state.cart[item.id]++;
+                    audio.playSFX('pop');
+                }, !canAdd);
+            }
+        });
+
+        const btnW = Math.min(340, w - pad * 2);
+        drawButton(
+            'btn_to_packing',
+            (w - btnW) / 2,
+            h - 60,
+            btnW,
+            46,
+            'LANJUT TATA BAGASI (GRID 5x4) →',
+            null,
+            PALETTE.forest,
+            PALETTE.gold,
+            PALETTE.forestDark,
+            enterPackingPhase
+        );
+    }
+
+    // --- SCREEN 3: STAGE 2 PREPARATION (OPEN MPV TRUNK 5x4 GRID) ---
+    function renderPackingScreen(w, h) {
+        const pad = 16;
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = PALETTE.forest;
+        ctx.fillRect(0, 0, w, 58);
+        ctx.fillStyle = PALETTE.cream;
+        ctx.textAlign = 'left';
+        ctx.font = '800 17px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('TAHAP 2: TATA BAGASI MOBIL', pad, 34);
+
+        const isWide = w >= 680;
+        const contentY = 70;
+        const footerH = 68;
+        const availH = h - contentY - footerH;
+
+        const gridAreaW = isWide ? w * 0.52 : w - pad * 2;
+        const gridAreaH = isWide ? availH : availH * 0.54;
+        const cellSize = Math.floor(Math.min((gridAreaW - 44) / state.gridCols, (gridAreaH - 58) / state.gridRows));
+        const trunkW = cellSize * state.gridCols;
+        const trunkH = cellSize * state.gridRows;
+        const trunkX = isWide ? pad + (gridAreaW - trunkW) / 2 : (w - trunkW) / 2;
+        const trunkY = contentY + 42;
+
+        // Open Rear MPV Hatch Frame (Uses car_rear_open.png sprite or vector rear hatch)
+        const rearCarW = trunkW + 96;
+        const rearCarH = trunkH + 128;
+        drawSpriteOrFallback(
+            'car_rear_open',
+            trunkX - 48,
+            trunkY - 76,
+            rearCarW,
+            rearCarH,
+            () => {
+                roundRect(ctx, trunkX - 10, trunkY - 36, trunkW + 20, 26, [14, 14, 4, 4], PALETTE.carTrim, PALETTE.forestDark, 2.4);
+                ctx.fillStyle = PALETTE.gold;
+                ctx.textAlign = 'center';
+                ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText('PINTU BAGASI MPV (5 x 4 PETAK)', trunkX + trunkW / 2, trunkY - 19);
+
+                roundRect(ctx, trunkX - 18, trunkY - 12, trunkW + 36, trunkH + 28, 16, PALETTE.carBody, PALETTE.forestDark, 2.5);
+                roundRect(ctx, trunkX - 16, trunkY + 4, 10, 34, 4, '#E04848', PALETTE.forestDark, 1.8);
+                roundRect(ctx, trunkX + trunkW + 6, trunkY + 4, 10, 34, 4, '#E04848', PALETTE.forestDark, 1.8);
+                roundRect(ctx, trunkX - 14, trunkY + trunkH + 6, trunkW + 28, 12, 5, '#263430', PALETTE.forestDark, 2);
+            }
+        );
+
+        // Semi-transparent 5x4 Grid Overlay
+        roundRect(ctx, trunkX - 4, trunkY - 4, trunkW + 8, trunkH + 8, 8, 'rgba(35, 47, 52, 0.86)', PALETTE.gold, 2);
+
+        for (let r = 0; r < state.gridRows; r++) {
+            for (let c = 0; c < state.gridCols; c++) {
+                const cx = trunkX + c * cellSize;
+                const cy = trunkY + r * cellSize;
+                roundRect(ctx, cx + 2, cy + 2, cellSize - 4, cellSize - 4, 6, 'rgba(52, 68, 75, 0.85)', '#637A84', 1.4);
+
+                registerHitbox(`cell_${r}_${c}`, cx, cy, cellSize, cellSize, () => {
+                    const occupantUid = state.grid[r][c];
+                    if (occupantUid !== null) {
+                        removePackedItem(occupantUid);
+                    } else {
+                        placeItemInGrid(c, r);
+                    }
+                });
+            }
+        }
+
+        // Packed Items on Grid
+        for (const p of state.packedItems) {
+            const px = trunkX + p.gx * cellSize + 3;
+            const py = trunkY + p.gy * cellSize + 3;
+            const pw = p.w * cellSize - 6;
+            const ph = p.h * cellSize - 6;
+
+            roundRect(ctx, px, py, pw, ph, 8, PALETTE.creamCard, PALETTE.forestDark, 2);
+            drawItemVisual(p.id, px + 4, py + 2, pw - 8, ph - 16);
+
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'center';
+            ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`${p.short}`, px + pw / 2, py + ph - 6, pw - 6);
+        }
+
+        // Unpacked Queue & Controls Panel
+        const queueX = isWide ? pad + gridAreaW + 10 : pad;
+        const queueY = isWide ? contentY + 6 : trunkY + trunkH + 26;
+        const queueW = isWide ? w - queueX - pad : w - pad * 2;
+        const queueH = isWide ? availH - 12 : h - footerH - queueY - 6;
+
+        roundRect(ctx, queueX, queueY, queueW, queueH, 14, PALETTE.creamCard, PALETTE.forest, 2);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'left';
+        ctx.font = '800 12.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`BARANG BELUM MASUK (${state.unpackedQueue.length})`, queueX + 12, queueY + 22);
+
+        const toolY = queueY + 32;
+        drawButton('btn_rotate', queueX + 12, toolY, (queueW - 32) / 2, 34, '↻ Putar Arah', null, PALETTE.gold, PALETTE.forestDark, PALETTE.forest, () => {
+            state.rotatePreview = !state.rotatePreview;
+            audio.playSFX('rotate');
+        }, state.unpackedQueue.length === 0);
+
+        drawButton('btn_autopack', queueX + 20 + (queueW - 32) / 2, toolY, (queueW - 32) / 2, 34, '✨ Susun Otomatis', null, PALETTE.creamDark, PALETTE.forestDark, PALETTE.forest, autoPackRemaining, state.unpackedQueue.length === 0);
+
+        let chipX = queueX + 12;
+        let chipY = toolY + 44;
+        state.unpackedQueue.forEach((u, idx) => {
+            const isSel = idx === state.selectedUnpackedIdx;
+            const uw = isSel && state.rotatePreview ? u.h : u.w;
+            const uh = isSel && state.rotatePreview ? u.w : u.h;
+            const chipW = Math.min(queueW - 24, 144);
+            const chipH = 38;
+
+            if (chipX + chipW > queueX + queueW - 8) {
+                chipX = queueX + 12;
+                chipY += chipH + 8;
+            }
+            if (chipY + chipH <= queueY + queueH - 6) {
+                roundRect(ctx, chipX, chipY, chipW, chipH, 8, isSel ? PALETTE.forest : PALETTE.cream, isSel ? PALETTE.gold : PALETTE.forestLight, 2);
+                drawItemVisual(u.id, chipX + 4, chipY + 4, 28, 30);
+                ctx.fillStyle = isSel ? PALETTE.cream : PALETTE.forestDark;
+                ctx.textAlign = 'left';
+                ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(`${u.short} [${uw}x${uh}]`, chipX + 34, chipY + 23, chipW - 40);
+
+                registerHitbox(`unpack_${u.uid}`, chipX, chipY, chipW, chipH, () => {
+                    state.selectedUnpackedIdx = idx;
+                    state.rotatePreview = false;
+                    audio.playSFX('click');
+                });
+            }
+            chipX += chipW + 8;
+        });
+
+        if (state.unpackedQueue.length === 0) {
+            ctx.fillStyle = PALETTE.success;
+            ctx.textAlign = 'center';
+            ctx.font = '700 12.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('Semua barang tertata rapi! Ketuk barang di bagasi untuk melepas.', queueX + queueW / 2, queueY + queueH * 0.68, queueW - 24);
+        }
+
+        drawButton('btn_back_shop', pad, h - 56, 110, 44, '← Belanja', null, PALETTE.creamDark, PALETTE.forestDark, PALETTE.forest, () => {
+            const refund = [...state.packedItems, ...state.unpackedQueue].reduce((acc, i) => {
+                const cat = CATALOG_ITEMS.find(c => c.id === i.id);
+                return acc + (cat ? cat.price : 0);
+            }, 0);
+            state.money += refund;
+            state.screen = 'SHOP';
+            audio.playSFX('click');
+        });
+
+        const goX = pad + 120;
+        const goW = w - goX - pad;
+        drawButton('btn_depart', goX, h - 56, goW, 44, 'BERANGKAT MUDIK SEKARANG! 🚗', null, PALETTE.sunset, '#FFFDF7', PALETTE.forestDark, departJourney);
+    }
+
+    // --- SHARED HUD (TOP PROGRESS + WEATHER SPRITE + INSTRUMENT CLUSTER) ---
+    function renderRoadHUD(w, h) {
+        const topZoneH = h * 0.34;
+        const stage = state.stages[state.currentStageIdx] || state.stages[state.stages.length - 1];
+        const clockH = getCurrentClockHour();
+
+        // 1. Scenic Parallax Road
+        drawScenicRoad(0, 0, w, topZoneH, state.currentRoute, clockH, stage.weather, state.roadScroll);
+
+        // Top Java Mini-Map Progress Bar
+        const mapX = 12;
+        const mapY = 12;
+        const mapW = w - 144;
+        roundRect(ctx, mapX, mapY, mapW, 34, 10, PALETTE.creamCard, PALETTE.forest, 2);
+
+        const lineStart = mapX + 22;
+        const lineEnd = mapX + mapW - 22;
+        const overallProgress = (state.currentStageIdx + state.stageProgress) / state.stages.length;
+
+        ctx.strokeStyle = '#CFC7B4';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(lineStart, mapY + 17);
+        ctx.lineTo(lineEnd, mapY + 17);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.success;
+        ctx.beginPath();
+        ctx.moveTo(lineStart, mapY + 17);
+        ctx.lineTo(lineStart + (lineEnd - lineStart) * overallProgress, mapY + 17);
+        ctx.stroke();
+
+        for (let i = 0; i <= state.stages.length; i++) {
+            const dx = lineStart + ((lineEnd - lineStart) * (i / state.stages.length));
+            ctx.beginPath();
+            ctx.arc(dx, mapY + 17, i === state.stages.length ? 6 : 4, 0, Math.PI * 2);
+            ctx.fillStyle = i <= state.currentStageIdx ? PALETTE.gold : '#B5AE9E';
+            ctx.fill();
+            ctx.strokeStyle = PALETTE.forestDark;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+        }
+
+        const carDotX = lineStart + (lineEnd - lineStart) * overallProgress;
+        roundRect(ctx, carDotX - 9, mapY + 9, 18, 16, 4, PALETTE.sunset, PALETTE.forestDark, 1.5);
+
+        // Family MPV in Scenic Road
+        const hasRoof = state.packedItems.length >= 4;
+        const lightsOn = clockH >= 17.5 || clockH < 5.5 || stage.weather.includes('Hujan');
+        const wheelAngle = state.screen === 'CRUISING' ? state.roadScroll * 0.08 : 0;
+        drawFamilyMPV(w * 0.28, topZoneH * 0.77, Math.min(0.95, w / 620), hasRoof, lightsOn, false, wheelAngle);
+
+        // Stage Info Pill + Weather Icon Sprite (weather_sun / weather_rain / weather_night)
+        const pillW = Math.min(370, w - 24);
+        roundRect(ctx, 12, topZoneH - 34, pillW, 26, 8, PALETTE.creamCard, PALETTE.forest, 1.6);
+
+        const weatherKey = stage.weather.includes('Hujan')
+            ? 'weather_rain'
+            : ((clockH >= 18.5 || clockH < 5.5) ? 'weather_night' : 'weather_sun');
+        const weatherEmoji = stage.weather.includes('Hujan') ? '🌧️' : ((clockH >= 18.5 || clockH < 5.5) ? '🌙' : '☀️');
+
+        drawSpriteOrFallback(weatherKey, 16, topZoneH - 32, 22, 22, () => {
+            ctx.font = '13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(weatherEmoji, 27, topZoneH - 16);
+        });
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'left';
+        ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Etape ${state.currentStageIdx + 1}/5: ${stage.city} • ${stage.weather}`, 42, topZoneH - 17, pillW - 48);
+
+        // 2. Instrument Cluster (Middle Zone)
+        const dashY = topZoneH;
+        const dashH = h * 0.24;
+        ctx.fillStyle = PALETTE.forest;
+        ctx.fillRect(0, dashY, w, dashH);
+
+        const pad = 10;
+        const cols = 4;
+        const gap = 8;
+        const cardW = (w - pad * 2 - gap * (cols - 1)) / cols;
+        const cardH = dashH - pad * 2;
+
+        // Gauge 1: Countdown & Digital Clock
+        const g1X = pad;
+        const timeUrgent = state.timeLeft < 180;
+        roundRect(ctx, g1X, dashY + pad, cardW, cardH, 12, PALETTE.creamCard, timeUrgent ? PALETTE.danger : PALETTE.gold, 2.2);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('TAKBIRAN', g1X + cardW / 2, dashY + pad + 15);
+        ctx.fillStyle = timeUrgent ? PALETTE.danger : PALETTE.forestDark;
+        ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(formatDuration(state.timeLeft), g1X + cardW / 2, dashY + pad + 35);
+        roundRect(ctx, g1X + 8, dashY + pad + 44, cardW - 16, 16, 4, PALETTE.forestDark, null);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(getClockString(), g1X + cardW / 2, dashY + pad + 55);
+
+        // Gauge 2: Analog BBM Fuel Gauge
+        const g2X = pad + (cardW + gap);
+        const fuelPct = state.fuel / state.maxFuel;
+        const fuelLow = fuelPct < 0.22;
+        roundRect(ctx, g2X, dashY + pad, cardW, cardH, 12, PALETTE.creamCard, fuelLow ? PALETTE.danger : PALETTE.forestDark, 2.2);
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('BBM (45L)', g2X + cardW / 2, dashY + pad + 15);
+
+        const dialCx = g2X + cardW / 2;
+        const dialCy = dashY + pad + 44;
+        const dialR = Math.min(22, cardW * 0.28);
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#DDD6C3';
+        ctx.beginPath();
+        ctx.arc(dialCx, dialCy, dialR, Math.PI, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = fuelLow ? PALETTE.danger : PALETTE.sunset;
+        ctx.beginPath();
+        ctx.arc(dialCx, dialCy, dialR, Math.PI, Math.PI + Math.PI * fuelPct);
+        ctx.stroke();
+
+        const needleAng = Math.PI + Math.PI * fuelPct;
+        ctx.strokeStyle = PALETTE.forestDark;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(dialCx, dialCy);
+        ctx.lineTo(dialCx + Math.cos(needleAng) * (dialR - 2), dialCy + Math.sin(needleAng) * (dialR - 2));
+        ctx.stroke();
+
+        ctx.fillStyle = fuelLow ? PALETTE.danger : PALETTE.forestDark;
+        ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${state.fuel.toFixed(1)} L`, dialCx, dashY + pad + 57);
+
+        // Gauge 3: Segmented Stamina Bar
+        const g3X = pad + (cardW + gap) * 2;
+        const stamLow = state.stamina < 25;
+        roundRect(ctx, g3X, dashY + pad, cardW, cardH, 12, PALETTE.creamCard, stamLow ? PALETTE.danger : PALETTE.forestDark, 2.2);
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('STAMINA', g3X + cardW / 2, dashY + pad + 15);
+        ctx.fillStyle = stamLow ? PALETTE.danger : PALETTE.forestDark;
+        ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${Math.round(state.stamina)}%`, g3X + cardW / 2, dashY + pad + 35);
+
+        const segTotalW = cardW - 18;
+        const segW = (segTotalW - 8) / 5;
+        for (let s = 0; s < 5; s++) {
+            const active = state.stamina > s * 20;
+            const segColor = s === 0 ? PALETTE.danger : (s <= 2 ? PALETTE.gold : PALETTE.success);
+            roundRect(ctx, g3X + 9 + s * (segW + 2), dashY + pad + 45, segW, 10, 2.5, active ? segColor : '#DFD8C5', PALETTE.forestDark, 1);
+        }
+
+        // Gauge 4: Wallet & Cargo Weight
+        const g4X = pad + (cardW + gap) * 3;
+        roundRect(ctx, g4X, dashY + pad, cardW, cardH, 12, PALETTE.creamCard, PALETTE.forestDark, 2.2);
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('SALDO', g4X + cardW / 2, dashY + pad + 15);
+        ctx.fillStyle = PALETTE.forest;
+        ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(formatRp(state.money), g4X + cardW / 2, dashY + pad + 35, cardW - 8);
+        const totalKg = state.packedItems.reduce((a, b) => a + b.weight, 0);
+        roundRect(ctx, g4X + 8, dashY + pad + 44, cardW - 16, 16, 4, PALETTE.creamDark, null);
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Beban: ${totalKg}kg`, g4X + cardW / 2, dashY + pad + 55);
+
+        if (stamLow && state.screen === 'CRUISING') {
+            const pulse = 0.25 + Math.sin(state.animTime * 5) * 0.15;
+            ctx.fillStyle = `rgba(180, 20, 20, ${pulse})`;
+            ctx.fillRect(0, 0, w, topZoneH);
+        }
+
+        return topZoneH + dashH;
+    }
+
+    // --- SCREEN 4: JUNCTION (ROUTE SELECTION) ---
+    function renderJunctionScreen(w, h) {
+        const deckY = renderRoadHUD(w, h);
+        const deckH = h - deckY;
+        const pad = 14;
+        const stage = state.stages[state.currentStageIdx];
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, deckY, w, deckH);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'center';
+        ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`PERSIMPANGAN MENUJU ${stage.city.toUpperCase()} (${stage.dist} KM)`, w / 2, deckY + 24);
+
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '600 11.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${stage.tag} • Pilih jalur terbaik untuk etape ini:`, w / 2, deckY + 42);
+
+        const routeKeys = ['tol', 'pantura', 'alternatif'];
+        const gap = 10;
+        const btnH = Math.min(62, (deckH - 66 - gap * 2) / 3);
+
+        routeKeys.forEach((rk, idx) => {
+            const r = ROUTE_TYPES[rk];
+            const by = deckY + 54 + idx * (btnH + gap);
+            const estKm = Math.round(stage.dist * r.distMult);
+            const estToll = r.tollPerKm * estKm;
+            const title = `${r.name} (${estKm} km) — ${estToll > 0 ? 'Tarif ' + formatRp(estToll) : 'GRATIS'}`;
+
+            drawButton(
+                `route_${rk}`,
+                pad, by, w - pad * 2, btnH,
+                title,
+                r.badge,
+                PALETTE.creamCard,
+                PALETTE.forestDark,
+                r.color,
+                () => selectRoute(rk),
+                estToll > state.money
+            );
+        });
+    }
+
+    // --- SCREEN 5: ACTIVE CRUISING DECK ---
+    function renderCruisingScreen(w, h) {
+        const deckY = renderRoadHUD(w, h);
+        const deckH = h - deckY;
+        const pad = 14;
+        const stage = state.stages[state.currentStageIdx];
+        const route = ROUTE_TYPES[state.currentRoute];
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, deckY, w, deckH);
+
+        const progY = deckY + 14;
+        roundRect(ctx, pad, progY, w - pad * 2, 36, 10, PALETTE.creamCard, PALETTE.forest, 1.5);
+        const pct = Math.min(100, Math.round(state.stageProgress * 100));
+        roundRect(ctx, pad + 4, progY + 4, (w - pad * 2 - 8) * state.stageProgress, 28, 7, '#D4E6DF', null);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'center';
+        ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${route.name} → ${stage.city} (${pct}% Selesai)`, w / 2, progY + 22);
+
+        const ctrlY = progY + 48;
+        const gap = 10;
+        const btnW = (w - pad * 2 - gap * 2) / 3;
+        const btnH = 54;
+
+        drawButton(
+            'btn_normal',
+            pad, ctrlY, btnW, btnH,
+            '🚗 Normal',
+            'Laju Seimbang',
+            state.speedMode === 'normal' ? PALETTE.forest : PALETTE.creamCard,
+            state.speedMode === 'normal' ? PALETTE.gold : PALETTE.forestDark,
+            PALETTE.forest,
+            () => { state.speedMode = 'normal'; audio.playSFX('click'); }
+        );
+
+        drawButton(
+            'btn_fast',
+            pad + btnW + gap, ctrlY, btnW, btnH,
+            '⚡ Gas Pol',
+            '+28% Cepat / Boros',
+            state.speedMode === 'fast' ? PALETTE.sunset : PALETTE.creamCard,
+            state.speedMode === 'fast' ? '#FFFDF7' : PALETTE.forestDark,
+            PALETTE.sunset,
+            () => { state.speedMode = 'fast'; audio.playSFX('click'); }
+        );
+
+        drawButton(
+            'btn_pitstop',
+            pad + (btnW + gap) * 2, ctrlY, btnW, btnH,
+            '🕌 Menepi',
+            'SPBU / Rest Area',
+            PALETTE.creamCard,
+            PALETTE.forestDark,
+            PALETTE.info,
+            () => {
+                audio.playSFX('click');
+                state.screen = 'PITSTOP';
+            }
+        );
+
+        const bagY = ctrlY + btnH + 14;
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.textAlign = 'left';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('BEKAL CEPAT DARI BAGASI:', pad, bagY + 6);
+
+        const usableTypes = [
+            { id: 'cooler', label: '🧊 Cooler (+15% Stm)' },
+            { id: 'jeriken', label: '⛽ Jeriken (+10L BBM)' },
+            { id: 'kopi', label: '☕ Kopi (+20% Stm)' }
+        ];
+        const chipY = bagY + 14;
+        const chipW = (w - pad * 2 - gap * 2) / 3;
+        const chipH = Math.min(44, h - chipY - 12);
+
+        usableTypes.forEach((ut, idx) => {
+            const found = state.packedItems.find(i => i.id === ut.id);
+            const count = found
+                ? (ut.id === 'cooler' ? `${found.charges}x` : `${state.packedItems.filter(i => i.id === ut.id).length}x`)
+                : 'Habis';
+            drawButton(
+                `use_${ut.id}`,
+                pad + idx * (chipW + gap),
+                chipY,
+                chipW,
+                chipH,
+                `${ut.label}`,
+                `Tersedia: ${count}`,
+                found ? PALETTE.creamCard : '#E4DFD2',
+                found ? PALETTE.forestDark : '#8C877A',
+                found ? PALETTE.forest : '#BDB7A8',
+                () => useConsumableItem(ut.id),
+                !found
+            );
+        });
+    }
+
+    // --- SCREEN 6: RANDOM EVENT CARD (WITH EVENT SPRITE ILLUSTRATION) ---
+    function renderEventScreen(w, h) {
+        const deckY = renderRoadHUD(w, h);
+        const deckH = h - deckY;
+        const pad = 16;
+        const ev = state.activeEvent;
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, deckY, w, deckH);
+
+        const cardX = pad;
+        const cardY = deckY + 10;
+        const cardW = w - pad * 2;
+        const cardH = deckH - 20;
+
+        roundRect(ctx, cardX, cardY, cardW, cardH, 16, PALETTE.creamCard, PALETTE.sunset, 3);
+
+        // Event Illustration Thumbnail on Left (if wide enough)
+        const hasThumb = w >= 460;
+        const thumbW = hasThumb ? Math.min(148, cardH - 24) : 0;
+        const thumbH = cardH - 24;
+        const contentX = hasThumb ? cardX + thumbW + 24 : cardX + 16;
+        const contentW = hasThumb ? cardW - thumbW - 36 : cardW - 32;
+
+        if (hasThumb) {
+            roundRect(ctx, cardX + 12, cardY + 12, thumbW, thumbH, 10, PALETTE.creamDark, PALETTE.forestDark, 1.5);
+            drawSpriteOrFallback(
+                ev.spriteKey,
+                cardX + 12, cardY + 12, thumbW, thumbH,
+                () => {
+                    ctx.fillStyle = PALETTE.forest;
+                    ctx.beginPath();
+                    ctx.arc(cardX + 12 + thumbW / 2, cardY + 12 + thumbH / 2, 26, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = PALETTE.gold;
+                    ctx.textAlign = 'center';
+                    ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+                    ctx.fillText('!', cardX + 12 + thumbW / 2, cardY + 18 + thumbH / 2);
+                },
+                { cover: true, roundRadius: 10 }
+            );
+        }
+
+        const textCenterX = contentX + contentW / 2;
+
+        ctx.fillStyle = PALETTE.sunsetDark;
+        ctx.textAlign = 'center';
+        ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('⚠️ KEJADIAN DI JALAN RAYA', textCenterX, cardY + 24);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.font = '800 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(ev.title, textCenterX, cardY + 46, contentW);
+
+        if (state.eventResultText) {
+            ctx.fillStyle = PALETTE.forest;
+            ctx.font = '600 12.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(state.eventResultText, textCenterX, cardY + 84, contentW);
+
+            const cBtnW = Math.min(220, contentW);
+            drawButton(
+                'btn_ev_continue',
+                textCenterX - cBtnW / 2,
+                cardY + cardH - 56,
+                cBtnW,
+                42,
+                'LANJUTKAN PERJALANAN →',
+                null,
+                PALETTE.forest,
+                PALETTE.gold,
+                PALETTE.forestDark,
+                () => {
+                    audio.playSFX('click');
+                    state.screen = 'CRUISING';
+                }
+            );
+        } else {
+            ctx.fillStyle = PALETTE.inkMuted;
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(ev.desc, textCenterX, cardY + 68, contentW);
+
+            const optCount = ev.options.length;
+            const gap = 8;
+            const optW = (contentW - (optCount - 1) * gap) / optCount;
+            const optY = cardY + 86;
+            const optH = Math.min(62, cardH - 98);
+
+            ev.options.forEach((opt, idx) => {
+                drawButton(
+                    `ev_opt_${idx}`,
+                    contentX + idx * (optW + gap),
+                    optY,
+                    optW,
+                    optH,
+                    opt.label,
+                    opt.sub,
+                    idx === 0 ? PALETTE.forest : PALETTE.gold,
+                    idx === 0 ? PALETTE.cream : PALETTE.forestDark,
+                    PALETTE.forestDark,
+                    () => {
+                        if (opt.triggerMiniGame) {
+                            startMiniGame(opt.triggerMiniGame);
+                        } else {
+                            state.eventResultText = opt.effect(state);
+                            audio.playSFX('pop');
+                        }
+                    }
+                );
+            });
+        }
+    }
+
+    // --- SCREEN 7: PITSTOP (REST AREA / MASJID / SPBU) ---
+    function renderPitstopScreen(w, h) {
+        const deckY = renderRoadHUD(w, h);
+        const deckH = h - deckY;
+        const pad = 16;
+
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, deckY, w, deckH);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'center';
+        ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('MENEPI DI REST AREA / MASJID / SPBU', w / 2, deckY + 26);
+
+        const neededFuel = Math.max(0, state.maxFuel - state.fuel);
+        const fullFuelCost = Math.round(neededFuel * 10000);
+        const gap = 10;
+        const btnW = (w - pad * 2 - gap) / 2;
+        const btnH = 54;
+
+        drawButton(
+            'pit_fuel',
+            pad, deckY + 42, btnW, btnH,
+            `⛽ Isi BBM Penuh (${formatRp(fullFuelCost)})`,
+            'Waktu -25 Mnt • Tangki 45L',
+            PALETTE.creamCard,
+            PALETTE.forestDark,
+            PALETTE.gold,
+            () => {
+                if (neededFuel < 1) {
+                    showToast('Tangki BBM sudah penuh!');
+                    return;
+                }
+                const pay = Math.min(state.money, fullFuelCost);
+                if (pay < 10000) {
+                    audio.playSFX('error');
+                    showToast('Saldo tidak cukup untuk membeli BBM!');
+                    return;
+                }
+                const liters = pay / 10000;
+                state.money -= pay;
+                state.fuel = Math.min(state.maxFuel, state.fuel + liters);
+                state.timeLeft -= 25;
+                audio.playSFX('success');
+                showToast(`BBM terisi +${liters.toFixed(1)} Liter!`);
+            }
+        );
+
+        drawButton(
+            'pit_rest',
+            pad + btnW + gap, deckY + 42, btnW, btnH,
+            '🕌 Salat & Istirahat (-45 Mnt)',
+            'Pulihkan +35% Stamina (-Rp 20rb)',
+            PALETTE.creamCard,
+            PALETTE.forestDark,
+            PALETTE.success,
+            () => {
+                state.timeLeft -= 45;
+                state.stamina = Math.min(100, state.stamina + 35);
+                state.money = Math.max(0, state.money - 20000);
+                audio.playSFX('bedug');
+                showToast('Segar kembali setelah salat & istirahat!');
+            }
+        );
+
+        drawButton(
+            'pit_nap',
+            pad, deckY + 42 + btnH + gap, btnW, btnH,
+            '😴 Power Nap (-90 Mnt)',
+            'Pulihkan +65% Stamina (Gratis)',
+            PALETTE.creamCard,
+            PALETTE.forestDark,
+            PALETTE.info,
+            () => {
+                state.timeLeft -= 90;
+                state.stamina = Math.min(100, state.stamina + 65);
+                audio.playSFX('success');
+                showToast('Power nap selesai! Stamina pulih +65%.');
+            }
+        );
+
+        drawButton(
+            'pit_resume',
+            pad + btnW + gap, deckY + 42 + btnH + gap, btnW, btnH,
+            '🚗 Kembali ke Jalan →',
+            'Lanjutkan Perjalanan',
+            PALETTE.forest,
+            PALETTE.gold,
+            PALETTE.forestDark,
+            () => {
+                audio.playSFX('horn');
+                state.screen = 'CRUISING';
+            }
+        );
+    }
+
+    // --- SCREEN 8: 2 REFLEX MINI-GAMES (WITH SPRITE HAZARDS & TOP-DOWN MPV) ---
+    function renderMiniGameScreen(w, h) {
+        const mg = state.miniGame;
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.fillRect(0, 0, w, h);
+
+        const pad = 20;
+        const cardW = Math.min(540, w - pad * 2);
+        const cardH = Math.min(430, h - pad * 2);
+        const cardX = (w - cardW) / 2;
+        const cardY = (h - cardH) / 2;
+
+        roundRect(ctx, cardX, cardY, cardW, cardH, 20, PALETTE.cream, PALETTE.gold, 3);
+
+        if (mg.type === 'timing_fuel' || mg.type === 'timing_toll') {
+            const isFuel = mg.type === 'timing_fuel';
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'center';
+            ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(isFuel ? '⛽ MINI-GAME: PRESISI NOZEL SPBU' : '💳 MINI-GAME: TAP KARTU e-TOLL', w / 2, cardY + 44);
+
+            ctx.fillStyle = PALETTE.inkMuted;
+            ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('Ketuk tombol saat jarum berada tepat di ZONA HIJAU!', w / 2, cardY + 72);
+
+            const barX = cardX + 32;
+            const barW = cardW - 64;
+            const barY = cardY + 135;
+            const barH = 44;
+
+            roundRect(ctx, barX, barY, barW, barH, 12, PALETTE.sunset, PALETTE.forestDark, 2.5);
+
+            const zx = barX + barW * mg.zoneStart;
+            const zw = barW * mg.zoneWidth;
+            roundRect(ctx, zx, barY + 2, zw, barH - 4, 8, PALETTE.success, '#FFF', 2);
+
+            const nx = barX + barW * mg.cursor;
+            roundRect(ctx, nx - 5, barY - 10, 10, barH + 20, 4, '#FFFDF7', PALETTE.forestDark, 2.5);
+
+            if (!mg.resolved) {
+                drawButton(
+                    'mg_tap_stop',
+                    cardX + 40, cardY + 235, cardW - 80, 62,
+                    isFuel ? 'TEKAN UNTUK HENTIKAN NOZEL!' : 'TEMPELKAN KARTU SEKARANG!',
+                    null,
+                    PALETTE.sunset,
+                    '#FFFDF7',
+                    PALETTE.forestDark,
+                    resolveTimingMiniGame
+                );
+            } else {
+                ctx.fillStyle = PALETTE.forest;
+                ctx.font = '700 13.5px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(mg.resultMsg, w / 2, cardY + 225, cardW - 40);
+
+                drawButton(
+                    'mg_continue',
+                    (w - 220) / 2, cardY + 270, 220, 48,
+                    'KEMBALI KE JALAN →',
+                    null,
+                    PALETTE.forest,
+                    PALETTE.gold,
+                    PALETTE.forestDark,
+                    () => { audio.playSFX('click'); state.screen = 'CRUISING'; }
+                );
+            }
+        } else if (mg.type === 'dodge') {
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'center';
+            ctx.font = '800 17px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('🌧️ HINDARI LUBANG, CONE & TRUK OLENG!', w / 2, cardY + 38);
+
+            ctx.fillStyle = PALETTE.inkMuted;
+            ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`Bertahan: ${Math.max(0, mg.timer).toFixed(1)} dtk • Tabrakan: ${mg.hits}x`, w / 2, cardY + 60);
+
+            const roadW = Math.min(256, cardW - 80);
+            const roadH = 225;
+            const roadX = (w - roadW) / 2;
+            const roadY = cardY + 76;
+            const laneW = roadW / 3;
+
+            roundRect(ctx, roadX, roadY, roadW, roadH, 12, PALETTE.asphalt, PALETTE.forestDark, 2.5);
+
+            ctx.strokeStyle = PALETTE.cream;
+            ctx.setLineDash([12, 12]);
+            ctx.lineWidth = 2;
+            for (let l = 1; l <= 2; l++) {
+                ctx.beginPath();
+                ctx.moveTo(roadX + l * laneW, roadY + 6);
+                ctx.lineTo(roadX + l * laneW, roadY + roadH - 6);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            // Hazards (Uses hazard_cone / hazard_pothole / hazard_truck sprites or vector fallback)
+            for (const ob of mg.obstacles) {
+                if (ob.y >= -0.05 && ob.y <= 0.94) {
+                    const ox = roadX + ob.lane * laneW + laneW / 2;
+                    const oy = roadY + ob.y * roadH;
+                    const hKey = ob.kind === 'cone' ? 'hazard_cone' : (ob.kind === 'truck' ? 'hazard_truck' : 'hazard_pothole');
+                    const hw = ob.kind === 'truck' ? 42 : 36;
+                    const hh = ob.kind === 'truck' ? 54 : 30;
+
+                    drawSpriteOrFallback(hKey, ox - hw / 2, oy - hh / 2, hw, hh, () => {
+                        if (ob.kind === 'cone') {
+                            ctx.fillStyle = PALETTE.sunset;
+                            ctx.beginPath();
+                            ctx.moveTo(ox, oy - 12);
+                            ctx.lineTo(ox + 11, oy + 10);
+                            ctx.lineTo(ox - 11, oy + 10);
+                            ctx.closePath();
+                            ctx.fill();
+                        } else if (ob.kind === 'truck') {
+                            roundRect(ctx, ox - 16, oy - 22, 32, 44, 5, '#DCE3E8', PALETTE.forestDark, 2);
+                        } else {
+                            ctx.fillStyle = '#182026';
+                            ctx.beginPath();
+                            ctx.ellipse(ox, oy, laneW * 0.3, 12, 0, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = PALETTE.sunset;
+                            ctx.lineWidth = 2;
+                            ctx.stroke();
+                        }
+                    });
+                }
+            }
+
+            // Top-Down Player MPV (Uses car_topdown.png sprite or vector fallback)
+            const px = roadX + mg.lane * laneW + laneW / 2;
+            const py = roadY + roadH * 0.81;
+            drawSpriteOrFallback('car_topdown', px - 22, py - 34, 44, 68, () => {
+                roundRect(ctx, px - 17, py - 24, 34, 48, 8, PALETTE.carBody, PALETTE.forestDark, 2);
+                roundRect(ctx, px - 12, py - 12, 24, 12, 3, '#24424D', null);
+                roundRect(ctx, px - 11, py + 4, 22, 14, 3, PALETTE.carTrim, null);
+            });
+
+            if (!mg.resolved) {
+                const btnY = roadY + roadH + 16;
+                const btnW = (cardW - 60) / 2;
+                drawButton('mg_left', cardX + 20, btnY, btnW, 54, '◀ GESER KIRI', null, PALETTE.gold, PALETTE.forestDark, PALETTE.forest, () => {
+                    if (mg.lane > 0) { mg.lane--; audio.playSFX('click'); }
+                });
+                drawButton('mg_right', cardX + 40 + btnW, btnY, btnW, 54, 'GESER KANAN ▶', null, PALETTE.gold, PALETTE.forestDark, PALETTE.forest, () => {
+                    if (mg.lane < 2) { mg.lane++; audio.playSFX('click'); }
+                });
+            } else {
+                ctx.fillStyle = PALETTE.forest;
+                ctx.font = '700 12.5px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(mg.resultMsg, w / 2, roadY + roadH + 26, cardW - 30);
+
+                drawButton('mg_dodge_done', (w - 220) / 2, roadY + roadH + 42, 220, 46, 'LANJUT MENGEMUDI →', null, PALETTE.forest, PALETTE.gold, PALETTE.forestDark, () => {
+                    audio.playSFX('click');
+                    state.screen = 'CRUISING';
+                });
+            }
+        }
+    }
+
+    // --- SCREEN 9: CLOSING DIORAMAS & RANK BADGES ---
+    function drawRankBadgeVisual(cx, cy, rank, title) {
+        const badgeKey = rank === 'S' ? 'badge_rank_s' : (rank === 'A' ? 'badge_rank_a' : 'badge_rank_b');
+        const renderedSprite = drawSpriteOrFallback(badgeKey, cx - 56, cy - 42, 112, 84, () => {
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            const themes = {
+                S: { main: '#E5B45B', light: '#FFF0B8', wing: '#F2C96B' },
+                A: { main: '#BFC9CE', light: '#F0F5F7', wing: '#D4DEE3' },
+                B: { main: '#C98356', light: '#F2C2A2', wing: '#DCA078' }
+            };
+            const t = themes[rank] || themes.B;
+
+            for (const side of [-1, 1]) {
+                ctx.save();
+                ctx.scale(side, 1);
+                ctx.fillStyle = t.wing;
+                ctx.strokeStyle = PALETTE.forestDark;
+                ctx.lineWidth = 1.8;
+                for (let f = 0; f < 3; f++) {
+                    ctx.beginPath();
+                    ctx.moveTo(22, -8 + f * 7);
+                    ctx.lineTo(48 - f * 4, -14 + f * 8);
+                    ctx.lineTo(42 - f * 4, -4 + f * 8);
+                    ctx.lineTo(22, 0 + f * 7);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(0, -28);
+            ctx.lineTo(24, -20);
+            ctx.lineTo(20, 10);
+            ctx.lineTo(0, 26);
+            ctx.lineTo(-20, 10);
+            ctx.lineTo(-24, -20);
+            ctx.closePath();
+            ctx.fillStyle = t.main;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = PALETTE.forestDark;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, -22);
+            ctx.lineTo(18, -16);
+            ctx.lineTo(15, 7);
+            ctx.lineTo(0, 20);
+            ctx.lineTo(-15, 7);
+            ctx.lineTo(-18, -16);
+            ctx.closePath();
+            ctx.fillStyle = t.light;
+            ctx.fill();
+
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(rank, 0, 0);
+
+            roundRect(ctx, -64, 22, 128, 18, 5, PALETTE.forest, PALETTE.gold, 1.5);
+            ctx.fillStyle = PALETTE.cream;
+            ctx.font = '800 9px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(title, 0, 31, 120);
+
+            ctx.restore();
+        });
+
+        if (renderedSprite) {
+            // Subtle rank title caption under sprite badge
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'center';
+            ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(title, cx, cy + 46, 132);
+        }
+    }
+
+    function renderEndingScreen(w, h) {
+        const win = state.ending.win;
+        const dioramaH = h * 0.37;
+
+        if (win) {
+            drawSpriteOrFallback('diorama_victory', 0, 0, w, dioramaH, () => {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, dioramaH);
+                skyGrad.addColorStop(0, '#122038');
+                skyGrad.addColorStop(1, '#26435E');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, w, dioramaH);
+
+                ctx.fillStyle = '#FFF5CC';
+                ctx.beginPath();
+                ctx.arc(w * 0.22, dioramaH * 0.25, 16, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#182A44';
+                ctx.beginPath();
+                ctx.arc(w * 0.22 + 6, dioramaH * 0.25 - 4, 14, 0, Math.PI * 2);
+                ctx.fill();
+
+                for (const fw of state.fireworks) {
+                    const fx = fw.x * w;
+                    const fy = fw.y * dioramaH;
+                    const radius = fw.age * 46;
+                    ctx.fillStyle = fw.color;
+                    ctx.globalAlpha = Math.max(0, 1 - fw.age / 1.3);
+                    for (let a = 0; a < 12; a++) {
+                        const ang = (a / 12) * Math.PI * 2;
+                        ctx.beginPath();
+                        ctx.arc(fx + Math.cos(ang) * radius, fy + Math.sin(ang) * radius, 2.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1;
+                }
+
+                ctx.fillStyle = '#3B6644';
+                ctx.fillRect(0, dioramaH * 0.72, w, dioramaH * 0.28);
+
+                const jx = w * 0.64;
+                const jy = dioramaH * 0.75;
+                roundRect(ctx, jx, jy - 48, 118, 48, 4, '#7D4E2D', PALETTE.forestDark, 2);
+                ctx.fillStyle = '#FFE082';
+                ctx.fillRect(jx + 16, jy - 34, 22, 20);
+                ctx.fillRect(jx + 80, jy - 34, 22, 20);
+                ctx.fillStyle = PALETTE.forestDark;
+                ctx.beginPath();
+                ctx.arc(jx + 52, jy - 22, 4.5, 0, Math.PI * 2);
+                ctx.arc(jx + 64, jy - 20, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(jx + 48, jy - 17, 8, 17);
+                ctx.fillRect(jx + 60, jy - 15, 8, 15);
+
+                ctx.fillStyle = '#A65E2E';
+                ctx.beginPath();
+                ctx.moveTo(jx - 16, jy - 46);
+                ctx.lineTo(jx + 34, jy - 84);
+                ctx.lineTo(jx + 84, jy - 84);
+                ctx.lineTo(jx + 134, jy - 46);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                const gx = w * 0.12;
+                ctx.fillStyle = PALETTE.gold;
+                ctx.fillRect(gx, jy - 68, 9, 68);
+                ctx.fillRect(gx + 92, jy - 68, 9, 68);
+                roundRect(ctx, gx - 8, jy - 78, 117, 20, 6, PALETTE.forest, PALETTE.gold, 2);
+                ctx.fillStyle = PALETTE.cream;
+                ctx.textAlign = 'center';
+                ctx.font = '800 9px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText('SELAMAT DATANG', gx + 50, jy - 65);
+
+                for (const kx of [gx + 4, gx + 96]) {
+                    ctx.fillStyle = '#58B368';
+                    ctx.beginPath();
+                    ctx.moveTo(kx, jy - 56);
+                    ctx.lineTo(kx + 7, jy - 48);
+                    ctx.lineTo(kx, jy - 40);
+                    ctx.lineTo(kx - 7, jy - 48);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                drawFamilyMPV(w * 0.44, jy - 12, 0.85, true, true, false, 0);
+            }, { cover: true });
+        } else {
+            const failKey = state.ending.failType === 'fuel'
+                ? 'diorama_fail_fuel'
+                : (state.ending.failType === 'fatigue' ? 'diorama_fail_fatigue' : 'diorama_fail_traffic');
+
+            drawSpriteOrFallback(failKey, 0, 0, w, dioramaH, () => {
+                drawScenicRoad(0, 0, w, dioramaH, state.currentRoute, 19.0, 'Mendung', 0);
+                const carX = w * 0.42;
+                const carY = dioramaH * 0.77;
+                drawFamilyMPV(carX, carY, 0.9, true, false, true, 0);
+
+                if (state.ending.failType === 'fuel') {
+                    ctx.strokeStyle = PALETTE.forestDark;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(carX + 36, carY - 8);
+                    ctx.lineTo(carX + 54, carY - 26);
+                    ctx.stroke();
+                    drawItemVisual('jeriken', carX + 68, carY + 4, 24, 28);
+                } else if (state.ending.failType === 'fatigue') {
+                    const tx = w * 0.68;
+                    const ty = dioramaH * 0.72;
+                    roundRect(ctx, tx, ty - 38, 76, 38, 4, '#FFFDF7', PALETTE.forestDark, 2);
+                    ctx.fillStyle = PALETTE.danger;
+                    ctx.beginPath();
+                    ctx.moveTo(tx - 6, ty - 38);
+                    ctx.lineTo(tx + 38, ty - 56);
+                    ctx.lineTo(tx + 82, ty - 38);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillRect(tx + 35, ty - 28, 6, 18);
+                    ctx.fillRect(tx + 29, ty - 22, 18, 6);
+                }
+            }, { cover: true });
+        }
+
+        // Bottom Scorecard Panel
+        const cardY = dioramaH;
+        const cardH = h - dioramaH;
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(0, cardY, w, cardH);
+
+        const pad = 16;
+        const panelW = Math.min(580, w - pad * 2);
+        const panelX = (w - panelW) / 2;
+
+        roundRect(ctx, panelX, cardY + 12, panelW, cardH - 24, 16, PALETTE.creamCard, win ? PALETTE.gold : PALETTE.danger, 2.5);
+
+        // Rank Shield Badge
+        drawRankBadgeVisual(panelX + panelW - 76, cardY + 54, state.ending.rank, state.ending.rankTitle);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = win ? PALETTE.forest : PALETTE.danger;
+        ctx.font = '800 16.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(win ? 'SELAMAT IDUL FITRI! TIBA DI TUJUAN' : 'PERJALANAN TERHENTI', panelX + 18, cardY + 36, panelW - 155);
+
+        ctx.fillStyle = PALETTE.sunsetDark;
+        ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`SKOR AKHIR: ${state.ending.score.toLocaleString('id-ID')}`, panelX + 18, cardY + 56, panelW - 155);
+
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(state.ending.reason, panelX + 18, cardY + 86, panelW - 36);
+
+        let rowY = cardY + 114;
+        for (const item of state.ending.breakdown) {
+            ctx.fillStyle = PALETTE.forestDark;
+            ctx.textAlign = 'left';
+            ctx.font = '600 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(item.label, panelX + 18, rowY);
+
+            ctx.textAlign = 'right';
+            ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(item.val, panelX + panelW - 18, rowY);
+            rowY += 21;
+        }
+
+        const btnY = cardY + cardH - 66;
+        const gap = 8;
+        const btnW = (panelW - 36 - gap * 2) / 3;
+
+        drawButton('end_replay', panelX + 18, btnY, btnW, 44, '🔄 Main Lagi', null, PALETTE.forest, PALETTE.gold, PALETTE.forestDark, () => {
+            audio.playSFX('click');
+            audio.startBGM('opening');
+            startNewPreparation();
+        });
+
+        drawButton('end_title', panelX + 18 + btnW + gap, btnY, btnW, 44, '🏠 Ubah Kesulitan', null, PALETTE.creamDark, PALETTE.forestDark, PALETTE.forest, () => {
+            audio.playSFX('click');
+            audio.startBGM('opening');
+            state.screen = 'TITLE';
+        });
+
+        drawButton('end_share', panelX + 18 + (btnW + gap) * 2, btnY, btnW, 44, '📋 Bagikan Rapor', null, PALETTE.gold, PALETTE.forestDark, PALETTE.forest, () => {
+            const diffName = DIFFICULTIES[state.difficulty].name;
+            const summary = `Mudik Pantura [${diffName}] — ${win ? 'Tiba Sebelum Takbiran!' : 'Gagal di Jalan'} | Skor: ${state.ending.score.toLocaleString('id-ID')} | Gelar: ${state.ending.rankTitle}`;
+            const ta = document.createElement('textarea');
+            ta.value = summary;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            audio.playSFX('success');
+            showToast('Rapor perjalanan berhasil disalin!');
+        });
+    }
+
+    // --- OVERLAY: IN-GAME RULEBOOK & ASSET CHECKLIST MODAL ---
+    function renderRulebookOverlay(w, h) {
+        if (!state.showRules) return;
+
+        ctx.fillStyle = 'rgba(15, 32, 26, 0.74)';
+        ctx.fillRect(0, 0, w, h);
+
+        const pad = 20;
+        const modalW = Math.min(540, w - pad * 2);
+        const modalH = Math.min(395, h - pad * 2);
+        const mx = (w - modalW) / 2;
+        const my = (h - modalH) / 2;
+
+        roundRect(ctx, mx, my, modalW, modalH, 18, PALETTE.cream, PALETTE.gold, 3);
+
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'left';
+        ctx.font = '800 16.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('📖 PANDUAN & DAFTAR SPRITE ASSETS/', mx + 18, my + 34);
+
+        const tabGap = 6;
+        const tabW = (modalW - 36 - tabGap * 3) / 4;
+        const tabY = my + 50;
+        RULEBOOK_TABS.forEach((t, idx) => {
+            const active = state.ruleTab === idx;
+            drawButton(
+                `rule_tab_${idx}`,
+                mx + 18 + idx * (tabW + tabGap),
+                tabY,
+                tabW,
+                34,
+                t.title,
+                null,
+                active ? PALETTE.forest : PALETTE.creamDark,
+                active ? PALETTE.gold : PALETTE.forestDark,
+                PALETTE.forest,
+                () => { state.ruleTab = idx; audio.playSFX('click'); }
+            );
+        });
+
+        const boxY = tabY + 46;
+        const boxH = modalH - 166;
+        roundRect(ctx, mx + 18, boxY, modalW - 36, boxH, 12, PALETTE.creamCard, '#CFC8B6', 1.5);
+
+        const activeTab = RULEBOOK_TABS[state.ruleTab];
+        ctx.fillStyle = PALETTE.forestDark;
+        ctx.textAlign = 'left';
+        ctx.font = '600 12.5px "Plus Jakarta Sans", sans-serif';
+
+        let ly = boxY + 26;
+        for (const line of activeTab.lines) {
+            wrapText(ctx, line, mx + 32, ly, modalW - 64, 19);
+            ly += 52;
+        }
+
+        if (state.ruleTab === 3) {
+            ctx.fillStyle = PALETTE.forest;
+            ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`Status Folder assets/: ${assets.loadedCount} dari ${assets.total} sprite PNG terdeteksi.`, mx + 32, ly + 8);
+        }
+
+        drawButton(
+            'btn_close_rules',
+            (w - 180) / 2,
+            my + modalH - 54,
+            180,
+            40,
+            'TUTUP PANDUAN',
+            null,
+            PALETTE.sunset,
+            '#FFFDF7',
+            PALETTE.forestDark,
+            () => { state.showRules = false; audio.playSFX('click'); }
+        );
+    }
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        for (let n = 0; n < words.length; n++) {
+            const testLine = line + words[n] + ' ';
+            const metrics = ctx.measureText(testLine);
+            if (metrics.width > maxWidth && n > 0) {
+                ctx.fillText(line, x, y);
+                line = words[n] + ' ';
+                y += lineHeight;
+            } else {
+                line = testLine;
+            }
+        }
+        ctx.fillText(line, x, y);
+    }
+
+    // ------------------------------------------------------------------------
+    // 11. MAIN RENDER & RESIZE HANDLER
+    // ------------------------------------------------------------------------
+    function render() {
+        const rect = canvas.getBoundingClientRect();
+        const w = rect.width;
+        const h = rect.height;
+
+        hitboxes = [];
+        ctx.clearRect(0, 0, w, h);
+
+        switch (state.screen) {
+            case 'LOADING': renderLoadingScreen(w, h); return;
+            case 'TITLE': renderTitleScreen(w, h); break;
+            case 'SHOP': renderShopScreen(w, h); break;
+            case 'PACKING': renderPackingScreen(w, h); break;
+            case 'JUNCTION': renderJunctionScreen(w, h); break;
+            case 'CRUISING': renderCruisingScreen(w, h); break;
+            case 'EVENT': renderEventScreen(w, h); break;
+            case 'PITSTOP': renderPitstopScreen(w, h); break;
+            case 'MINIGAME': renderMiniGameScreen(w, h); break;
+            case 'ENDING': renderEndingScreen(w, h); break;
+        }
+
+        renderTopHeader(w);
+        renderRulebookOverlay(w, h);
+    }
+
+    function resizeCanvas() {
+        const wrapper = document.getElementById('game-wrapper');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = wrapper.clientWidth;
+        const h = wrapper.clientHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function loop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    // ------------------------------------------------------------------------
+    // 12. INPUT HANDLING (MOUSE, TOUCH, & KEYBOARD)
+    // ------------------------------------------------------------------------
+    function handlePointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+
+        for (let i = hitboxes.length - 1; i >= 0; i--) {
+            const hb = hitboxes[i];
+            if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+                hb.onClick();
+                return;
+            }
+        }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePointer(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (state.screen === 'MINIGAME' && !state.miniGame.resolved) {
+            if (state.miniGame.type === 'dodge') {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                    if (state.miniGame.lane > 0) { state.miniGame.lane--; audio.playSFX('click'); }
+                } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                    if (state.miniGame.lane < 2) { state.miniGame.lane++; audio.playSFX('click'); }
+                }
+            } else if (e.code === 'Space' || e.key === 'Enter') {
+                resolveTimingMiniGame();
+            }
+        } else if (state.screen === 'PACKING' && (e.key === 'r' || e.key === 'R')) {
+            if (state.unpackedQueue.length > 0) {
+                state.rotatePreview = !state.rotatePreview;
+                audio.playSFX('rotate');
+            }
+        }
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = function() {
+        resizeCanvas();
+        assets.preload(() => {
+            state.screen = 'TITLE';
+        });
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
